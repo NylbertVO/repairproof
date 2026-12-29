@@ -17,6 +17,7 @@ import {
   filterLocalShops,
   formatBookingReference,
 } from '../utils/phase8Helpers';
+import { enrichShopsWithPreviewRatings, getPreviewShopRating } from './phase9Service';
 
 const LOCAL_BRANDS_KEY = 'repairproof_phase8_business_brands_v1';
 const LOCAL_BOOKINGS_KEY = 'repairproof_phase8_bookings_v1';
@@ -106,6 +107,14 @@ function mapPublicShopRow(raw: Record<string, unknown>): PublicRepairShop {
     longitude: typeof raw.longitude === 'number' ? raw.longitude : null,
     googleMapsUrl: typeof raw.google_maps_url === 'string' ? raw.google_maps_url : null,
     distanceKm: typeof raw.distance_km === 'number' ? raw.distance_km : null,
+    avgRating:
+      raw.avg_rating !== undefined && raw.avg_rating !== null
+        ? Number(raw.avg_rating)
+        : 0,
+    reviewCount:
+      raw.review_count !== undefined && raw.review_count !== null
+        ? Number(raw.review_count)
+        : 0,
     supportedBrands: mapSupportedBrands(raw.supported_brands),
   };
 }
@@ -274,13 +283,15 @@ export async function discoverRepairShops(options: {
 
   if (!supabase) {
     return {
-      shops: filterLocalShops(SEED_PUBLIC_SHOPS, {
-        query: options.query,
-        category: options.category,
-        brand: options.brand,
-        userCoords: options.coords,
-        radiusKm: options.radiusKm,
-      }),
+      shops: enrichShopsWithPreviewRatings(
+        filterLocalShops(SEED_PUBLIC_SHOPS, {
+          query: options.query,
+          category: options.category,
+          brand: options.brand,
+          userCoords: options.coords,
+          radiusKm: options.radiusKm,
+        })
+      ),
       isFallback: true,
     };
   }
@@ -296,13 +307,15 @@ export async function discoverRepairShops(options: {
     if (error) {
       if (isMissingSchemaError(error)) {
         return {
-          shops: filterLocalShops(SEED_PUBLIC_SHOPS, {
-            query: options.query,
-            category: options.category,
-            brand: options.brand,
-            userCoords: options.coords,
-            radiusKm: options.radiusKm,
-          }),
+          shops: enrichShopsWithPreviewRatings(
+            filterLocalShops(SEED_PUBLIC_SHOPS, {
+              query: options.query,
+              category: options.category,
+              brand: options.brand,
+              userCoords: options.coords,
+              radiusKm: options.radiusKm,
+            })
+          ),
           isFallback: true,
         };
       }
@@ -323,13 +336,15 @@ export async function discoverRepairShops(options: {
   if (error) {
     if (isMissingSchemaError(error)) {
       return {
-        shops: filterLocalShops(SEED_PUBLIC_SHOPS, {
-          query: options.query,
-          category: options.category,
-          brand: options.brand,
-          userCoords: null,
-          radiusKm: options.radiusKm,
-        }),
+        shops: enrichShopsWithPreviewRatings(
+          filterLocalShops(SEED_PUBLIC_SHOPS, {
+            query: options.query,
+            category: options.category,
+            brand: options.brand,
+            userCoords: null,
+            radiusKm: options.radiusKm,
+          })
+        ),
         isFallback: true,
       };
     }
@@ -349,7 +364,10 @@ export async function fetchPublicShopDetail(shopId: string): Promise<{
   shop: PublicRepairShop | null;
   isFallback: boolean;
 }> {
-  const localMatch = SEED_PUBLIC_SHOPS.find((s) => s.id === shopId) ?? null;
+  const rawLocalMatch = SEED_PUBLIC_SHOPS.find((s) => s.id === shopId) ?? null;
+  const localMatch = rawLocalMatch
+    ? { ...rawLocalMatch, ...getPreviewShopRating(rawLocalMatch.id) }
+    : null;
 
   if (!supabase || shopId.startsWith('shop-')) {
     return { shop: localMatch, isFallback: true };

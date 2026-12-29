@@ -18,6 +18,10 @@ export interface CreateRepairJobPayload {
   estimatedCost: number;
   expectedCompletionDate: string;
   actorName: string;
+  isWarrantyClaim?: boolean;
+  parentRepairJobId?: string | null;
+  warrantyClaimReason?: string | null;
+  initialAuditNote?: string;
 }
 
 function requireClient() {
@@ -108,6 +112,13 @@ export async function createRepairJob(
       expected_completion_at: input.expectedCompletionDate
         ? new Date(input.expectedCompletionDate).toISOString()
         : null,
+      ...(input.isWarrantyClaim
+        ? {
+            is_warranty_claim: true,
+            parent_repair_job_id: input.parentRepairJobId ?? null,
+            warranty_claim_reason: input.warrantyClaimReason ?? null,
+          }
+        : {}),
     })
     .select('*')
     .single();
@@ -125,7 +136,9 @@ export async function createRepairJob(
       updated_by_name: input.actorName || 'Staff',
       old_status: null,
       new_status: 'Received',
-      description: `Job created at intake counter (${input.priority} priority).`,
+      description:
+        input.initialAuditNote?.trim() ||
+        `Job created at intake counter (${input.priority} priority).`,
       visible_to_customer: true,
     })
     .select('*')

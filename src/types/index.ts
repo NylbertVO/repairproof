@@ -240,6 +240,7 @@ export interface TrackingPortalPayload {
     finalCost?: number | null;
     expectedCompletionAt: string | null;
     createdAt: string;
+    isWarrantyClaim?: boolean;
   };
   latestApproval: EstimateVersion | null;
   updates: Array<{
@@ -258,6 +259,7 @@ export interface TrackingPortalPayload {
   }>;
   paymentSummary?: PortalPaymentSummary;
   warranty?: PortalWarrantyInfo | null;
+  review?: ShopReview | null;
   expiresAt: string;
 }
 
@@ -318,6 +320,9 @@ export interface RepairJob {
   updates: JobUpdate[];
   payments: Payment[];
   warranty: Warranty;
+  isWarrantyClaim?: boolean;
+  parentRepairJobId?: string | null;
+  warrantyClaimReason?: string | null;
 }
 
 export interface DashboardKPIs {
@@ -352,6 +357,8 @@ export interface PublicRepairShop {
   longitude: number | null;
   googleMapsUrl: string | null;
   distanceKm: number | null;
+  avgRating?: number;
+  reviewCount?: number;
   supportedBrands: Array<{
     id: string;
     name: string;
@@ -403,5 +410,140 @@ export interface BookingConfirmation {
     longitude: number | null;
     googleMapsUrl: string | null;
   };
+}
+
+export type SparePartCategory =
+  | 'Screen'
+  | 'Battery'
+  | 'Charging Port'
+  | 'SSD/RAM'
+  | 'Motherboard'
+  | 'Body/Hinge'
+  | 'Accessory'
+  | 'Other';
+
+export interface SparePart {
+  id: string;
+  businessId: string;
+  sku: string | null;
+  name: string;
+  category: SparePartCategory;
+  compatibleBrands: string[];
+  stockQty: number;
+  lowStockThreshold: number;
+  unitCost: number;
+  sellingPrice: number;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface JobPartUsed {
+  id: string;
+  businessId: string;
+  repairJobId: string;
+  sparePartId: string;
+  partName: string;
+  sku?: string | null;
+  category: SparePartCategory;
+  qtyUsed: number;
+  unitPrice: number;
+  createdAt: string;
+}
+
+export interface ShopReview {
+  id: string;
+  businessId?: string;
+  repairJobId?: string;
+  rating: number;
+  feedback?: string | null;
+  customerDisplayName: string;
+  createdAt: string;
+}
+
+export interface ShopRatingSummary {
+  avgRating: number;
+  reviewCount: number;
+}
+
+export type AccountStatus = 'active' | 'pending_review' | 'paused' | 'suspended' | 'rejected';
+export type PlanId = 'free' | 'starter' | 'pro' | 'enterprise';
+export type SubscriptionPaymentStatus = 'pending' | 'approved' | 'rejected';
+export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface PlatformSettings {
+  id: number;
+  paymentQrUrl: string | null;
+  upiId: string | null;
+  supportPhone: string | null;
+  supportWhatsapp: string | null;
+  supportEmail: string | null;
+  paymentInstructions: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionPlan {
+  id: PlanId;
+  name: string;
+  priceInr: number;
+  monthlyJobLimit: number | null;
+  features: string[];
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SubscriptionPayment {
+  id: string;
+  businessId: string;
+  businessName?: string;
+  planId: PlanId;
+  amountInr: number;
+  utrReference: string;
+  paymentNote: string | null;
+  status: SubscriptionPaymentStatus;
+  adminRemark: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  submittedBy: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  businessId: string;
+  businessName?: string;
+  userId: string | null;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminReply: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessSubscriptionInfo {
+  accountStatus: AccountStatus;
+  planTier: PlanId;
+  monthlyJobLimit: number | null;
+  subscriptionExpiresAt: string | null;
+  isVerified: boolean;
+  isFeatured: boolean;
+  jobsUsedThisMonth: number;
+}
+
+export interface AdminBusinessSummary {
+  id: string;
+  name: string;
+  city: string;
+  phone: string;
+  email: string;
+  accountStatus: AccountStatus;
+  planTier: PlanId;
+  monthlyJobLimit: number | null;
+  subscriptionExpiresAt: string | null;
+  isVerified: boolean;
+  isFeatured: boolean;
+  createdAt: string;
 }
 

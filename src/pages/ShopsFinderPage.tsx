@@ -9,6 +9,7 @@ import {
   Phone,
   Search,
   Smartphone,
+  Star,
   Store,
   X,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
   lookupCityCoordinates,
   RADIUS_OPTIONS_KM,
 } from '../utils/phase8Helpers';
+import { formatRatingBadge } from '../utils/phase9Helpers';
 
 export function ShopsFinderPage() {
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -432,12 +434,18 @@ export function ShopsFinderPage() {
                         )}
                       </div>
 
-                      {shop.phone && (
-                        <p className="text-xs text-[#E5F1F9]/70 flex items-center gap-1.5 font-mono">
-                          <Phone className="w-3.5 h-3.5 text-[#9AC44B]" />
-                          {shop.phone}
-                        </p>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#9AC44B]/40 bg-[#9AC44B]/12 px-2.5 py-0.5 font-medium text-[#9AC44B]">
+                          <Star className="w-3 h-3 fill-[#9AC44B] text-[#9AC44B]" />
+                          {formatRatingBadge(shop.avgRating, shop.reviewCount)}
+                        </span>
+                        {shop.phone && (
+                          <span className="text-[#E5F1F9]/70 inline-flex items-center gap-1.5 font-mono">
+                            <Phone className="w-3.5 h-3.5 text-[#5FA1CF]" />
+                            {shop.phone}
+                          </span>
+                        )}
+                      </div>
 
                       {displayedBrands.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">

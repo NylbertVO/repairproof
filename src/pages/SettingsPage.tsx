@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { ShopLocationCard } from '../components/location/ShopLocationCard';
 import { BrandSelectionCard } from '../components/settings/BrandSelectionCard';
+import { BranchesCard } from '../components/settings/BranchesCard';
 import { useAppState } from '../context/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -586,6 +587,9 @@ export function SettingsPage() {
 
         {/* Independent owner-only Brands We Repair selector */}
         <BrandSelectionCard businessId={activeBusiness?.id ?? null} />
+
+        {/* Multi-Branch Management */}
+        <BranchesCard />
       </div>
     </DashboardLayout>
   );

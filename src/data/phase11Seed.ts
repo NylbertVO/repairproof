@@ -1,0 +1,161 @@
+import type {
+  AdminBusinessSummary,
+  PlatformSettings,
+  SubscriptionPayment,
+  SubscriptionPlan,
+  SupportTicket,
+} from '../types';
+
+export const SEED_PLATFORM_SETTINGS: PlatformSettings = {
+  id: 1,
+  paymentQrUrl: null,
+  upiId: 'repairproof@upi',
+  supportPhone: '+91 98000 00000',
+  supportWhatsapp: '919800000000',
+  supportEmail: 'support@repairproof.in',
+  paymentInstructions:
+    'Scan the UPI QR code, complete payment, and submit the UTR / Transaction ID below for manual verification.',
+  updatedAt: '2026-12-28T00:00:00Z',
+};
+
+export const SEED_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    priceInr: 0,
+    monthlyJobLimit: 30,
+    features: [
+      'Up to 30 repair jobs / month',
+      'Photo evidence & timeline logs',
+      'Public tracking link portal',
+      'Basic customer records',
+    ],
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    id: 'starter',
+    name: 'Starter',
+    priceInr: 499,
+    monthlyJobLimit: 150,
+    features: [
+      'Up to 150 repair jobs / month',
+      'Estimate approvals & GST receipts',
+      'QR repair sticker printing',
+      'Spare parts inventory tracker',
+      'WhatsApp share helpers',
+    ],
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    priceInr: 999,
+    monthlyJobLimit: null,
+    features: [
+      'Unlimited repair jobs / month',
+      'Unlimited evidence photos & storage',
+      'Warranty claims & certificate tracking',
+      'Verified customer reviews on /shops',
+      'Priority WhatsApp & phone support',
+    ],
+    isActive: true,
+    sortOrder: 3,
+  },
+  {
+    id: 'enterprise',
+    name: 'Enterprise',
+    priceInr: 1999,
+    monthlyJobLimit: null,
+    features: [
+      'Unlimited jobs & multi-branch ready',
+      'Featured placement in Nearby Finder',
+      'Custom GST & branding controls',
+      'Dedicated account onboarding',
+      'Direct Super Admin SLA support',
+    ],
+    isActive: true,
+    sortOrder: 4,
+  },
+];
+
+export const SEED_ADMIN_BUSINESSES: AdminBusinessSummary[] = [
+  {
+    id: 'shop-koramangala-01',
+    name: 'Apex Logic Lab',
+    city: 'Bengaluru',
+    phone: '+91 98450 11223',
+    email: 'owner@apexlogiclab.in',
+    accountStatus: 'active',
+    planTier: 'pro',
+    monthlyJobLimit: null,
+    subscriptionExpiresAt: '2027-01-27T00:00:00Z',
+    isVerified: true,
+    isFeatured: true,
+    createdAt: '2026-10-12T08:00:00Z',
+  },
+  {
+    id: 'shop-indiranagar-02',
+    name: 'Silicon Care Studio',
+    city: 'Bengaluru',
+    phone: '+91 98450 44556',
+    email: 'desk@siliconcare.in',
+    accountStatus: 'paused',
+    planTier: 'starter',
+    monthlyJobLimit: 150,
+    subscriptionExpiresAt: '2026-12-20T00:00:00Z',
+    isVerified: true,
+    isFeatured: false,
+    createdAt: '2026-11-01T10:30:00Z',
+  },
+  {
+    id: 'shop-andheri-04',
+    name: 'Metro Phone & Mac Fix',
+    city: 'Mumbai',
+    phone: '+91 98200 77889',
+    email: 'admin@metrophonemac.in',
+    accountStatus: 'pending_review',
+    planTier: 'free',
+    monthlyJobLimit: 30,
+    subscriptionExpiresAt: null,
+    isVerified: false,
+    isFeatured: false,
+    createdAt: '2026-12-25T14:15:00Z',
+  },
+];
+
+export const SEED_SUBSCRIPTION_PAYMENTS: SubscriptionPayment[] = [
+  {
+    id: 'spay-seed-1',
+    businessId: 'shop-indiranagar-02',
+    businessName: 'Silicon Care Studio',
+    planId: 'starter',
+    amountInr: 499,
+    utrReference: '436389012345',
+    paymentNote: 'Paid via PhonePe UPI for January renewal',
+    status: 'pending',
+    adminRemark: null,
+    periodStart: null,
+    periodEnd: null,
+    submittedBy: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: '2026-12-28T06:30:00Z',
+  },
+];
+
+export const SEED_SUPPORT_TICKETS: SupportTicket[] = [
+  {
+    id: 'tkt-seed-1',
+    businessId: 'shop-koramangala-01',
+    businessName: 'Apex Logic Lab',
+    userId: null,
+    subject: 'GST number formatting on printable receipts',
+    message: 'Hi team, could you confirm whether 15-character GSTIN renders correctly on A4 receipts?',
+    status: 'resolved',
+    adminReply: 'Yes! Your GSTIN prints cleanly inside the receipt header and respects the configured GST percentage.',
+    createdAt: '2026-12-24T09:00:00Z',
+    updatedAt: '2026-12-24T13:15:00Z',
+  },
+];

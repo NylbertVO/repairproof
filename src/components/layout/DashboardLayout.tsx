@@ -1,23 +1,32 @@
 import { motion } from 'framer-motion';
 import {
   BarChart3,
+  BellRing,
+  BookOpen,
   CalendarClock,
   ClipboardList,
+  CreditCard,
   ExternalLink,
+  GitBranch,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
+  Package,
   Plus,
   Settings,
+  ShieldCheck,
+  Truck,
   UserCheck,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { checkIsPlatformAdmin } from '../../services/phase11Service';
 import { formatRoleLabel, isNavVisibleForRole } from '../../utils/authHelpers';
 import { PageTransition } from '../ui/MotionPrimitives';
 import { RepairProofLogo } from '../ui/RepairProofLogo';
@@ -33,10 +42,16 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', Icon: LayoutDashboard, end: true },
   { label: 'Repair Jobs', to: '/dashboard/jobs', Icon: ClipboardList },
+  { label: 'Inventory', to: '/dashboard/inventory', Icon: Package },
+  { label: 'Day-Book', to: '/dashboard/daybook', Icon: BookOpen, ownerOnly: true },
+  { label: 'Suppliers', to: '/dashboard/suppliers', Icon: Truck, ownerOnly: true },
+  { label: 'Reminders', to: '/dashboard/reminders', Icon: BellRing, ownerOnly: true },
   { label: 'Drop-off Bookings', to: '/dashboard/bookings', Icon: CalendarClock, ownerOnly: true },
   { label: 'Customers', to: '/dashboard/customers', Icon: Users },
   { label: 'Technicians', to: '/dashboard/technicians', Icon: Wrench, ownerOnly: true },
   { label: 'Reports', to: '/dashboard/reports', Icon: BarChart3, ownerOnly: true },
+  { label: 'Billing & Plan', to: '/dashboard/billing', Icon: CreditCard, ownerOnly: true },
+  { label: 'Support / Contact Us', to: '/dashboard/support', Icon: LifeBuoy },
   { label: 'Settings', to: '/dashboard/settings', Icon: Settings, ownerOnly: true },
 ];
 
@@ -45,22 +60,48 @@ function getPageTitle(pathname: string): string {
   if (pathname === '/dashboard/jobs/new') return 'New Repair Job';
   if (pathname.startsWith('/dashboard/jobs/')) return 'Repair Job Detail';
   if (pathname === '/dashboard/jobs') return 'Repair Jobs';
+  if (pathname === '/dashboard/inventory') return 'Inventory';
+  if (pathname === '/dashboard/daybook') return 'Day-Book';
+  if (pathname === '/dashboard/suppliers') return 'Suppliers & Ledger';
+  if (pathname === '/dashboard/reminders') return 'Service Reminders';
   if (pathname === '/dashboard/bookings') return 'Drop-off Bookings';
   if (pathname.startsWith('/dashboard/customers/')) return 'Customer Profile';
   if (pathname === '/dashboard/customers') return 'Customers';
   if (pathname === '/dashboard/technicians') return 'Technicians';
   if (pathname === '/dashboard/reports') return 'Reports';
+  if (pathname === '/dashboard/billing') return 'Billing & Plan';
+  if (pathname === '/dashboard/support') return 'Support / Contact Us';
   if (pathname === '/dashboard/settings') return 'Settings';
+  if (pathname === '/super-admin') return 'Super Admin';
   return 'RepairProof';
 }
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { business, jobs, activeActorName } = useAppState();
-  const { role, signOut } = useAuth();
+  const { role, user, activeBusiness, memberships, switchBusiness, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const pageTitle = getPageTitle(location.pathname);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setIsPlatformAdmin(false);
+      return;
+    }
+    checkIsPlatformAdmin()
+      .then((res) => {
+        if (active) setIsPlatformAdmin(res.isAdmin);
+      })
+      .catch(() => {
+        if (active) setIsPlatformAdmin(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const visibleNav = NAV_ITEMS.filter((item) =>
     isNavVisibleForRole(role, item.ownerOnly)
@@ -175,6 +216,29 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
 
+          {isPlatformAdmin && (
+            <div className="pt-3 mt-3 border-t border-[#E5F1F9]/[0.12]">
+              <NavLink
+                to="/super-admin"
+                onClick={() => setSidebarOpen(false)}
+                className="relative block"
+              >
+                {({ isActive }) => (
+                  <div
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap border ${
+                      isActive
+                        ? 'bg-[#9AC44B]/18 border-[#9AC44B]/45 text-[#F8FCFF]'
+                        : 'border-[#5FA1CF]/25 bg-[#5FA1CF]/10 text-[#5FA1CF] hover:bg-[#5FA1CF]/18 hover:text-[#F8FCFF]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-[#9AC44B]" />
+                    <span>Super Admin</span>
+                  </div>
+                )}
+              </NavLink>
+            </div>
+          )}
+
           <div className="pt-4 mt-4 border-t border-[#E5F1F9]/[0.12]">
             <Link
               to={`/track/${sampleTrackToken}`}
@@ -232,6 +296,25 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {memberships.length >= 2 && (
+              <div className="relative flex items-center gap-1.5 rounded-xl border border-[#9AC44B]/40 bg-[#0E2115] px-2.5 py-1.5">
+                <GitBranch className="w-3.5 h-3.5 text-[#9AC44B] shrink-0" />
+                <select
+                  aria-label="Switch active branch"
+                  value={activeBusiness?.id ?? ''}
+                  onChange={(e) => switchBusiness(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-[#F8FCFF] focus:outline-none cursor-pointer max-w-[160px] truncate"
+                >
+                  {memberships.map((m) => (
+                    <option key={m.businessId} value={m.businessId} className="bg-[#0E2115] text-[#F8FCFF]">
+                      {m.business.branch_label
+                        ? `${m.business.name} — ${m.business.branch_label}`
+                        : m.business.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-[#5FA1CF]/15 text-[#E5F1F9] border border-[#5FA1CF]/35 text-xs font-medium whitespace-nowrap">
               {formatRoleLabel(role)}
             </span>

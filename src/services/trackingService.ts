@@ -393,6 +393,7 @@ export async function fetchTrackingPortal(
           typeof job.created_at === 'string'
             ? job.created_at
             : new Date().toISOString(),
+        isWarrantyClaim: Boolean(job.is_warranty_claim),
       },
       latestApproval,
       updates: updatesRaw.map((u, idx) => {
@@ -426,6 +427,25 @@ export async function fetchTrackingPortal(
       }),
       paymentSummary: mapPaymentSummaryFromRpc(rpcPayload.payment_summary),
       warranty: mapWarrantyFromRpc(rpcPayload.warranty),
+      review:
+        rpcPayload.review && typeof rpcPayload.review === 'object'
+          ? {
+              id: String((rpcPayload.review as Record<string, unknown>).id ?? ''),
+              rating: Number((rpcPayload.review as Record<string, unknown>).rating ?? 0),
+              feedback:
+                typeof (rpcPayload.review as Record<string, unknown>).feedback === 'string'
+                  ? String((rpcPayload.review as Record<string, unknown>).feedback)
+                  : null,
+              customerDisplayName: String(
+                (rpcPayload.review as Record<string, unknown>).customer_display_name ??
+                  'Verified Customer'
+              ),
+              createdAt: String(
+                (rpcPayload.review as Record<string, unknown>).created_at ??
+                  new Date().toISOString()
+              ),
+            }
+          : null,
       expiresAt:
         typeof rpcPayload.expires_at === 'string'
           ? rpcPayload.expires_at

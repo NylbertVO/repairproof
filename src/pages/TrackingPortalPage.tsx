@@ -24,12 +24,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ShopLocationCard } from '../components/location/ShopLocationCard';
 import { PrintableReceipt } from '../components/receipt/PrintableReceipt';
+import { RateRepairCard } from '../components/tracking/RateRepairCard';
 import { EvidenceImage } from '../components/ui/EvidenceImage';
 import { AuroraBackdrop, ScrollProgressBeam, TiltStage } from '../components/ui/MotionPrimitives';
 import { RepairProofLogo } from '../components/ui/RepairProofLogo';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppState } from '../context/AppContext';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { readLocalReviews } from '../services/phase9Service';
 import {
   fetchTrackingPortal,
   submitEstimateDecision,
@@ -38,6 +40,7 @@ import type {
   EstimateVersion,
   PhotoCategory,
   RepairStatus,
+  ShopReview,
   TrackingPortalErrorCode,
   TrackingPortalPayload,
 } from '../types';
@@ -102,6 +105,138 @@ const ERROR_COPY: Record<
   },
 };
 
+const DEMO_TRACKING_TOKENS = new Set(['demo', 'preview', 'rp-2026-0002']);
+
+function isDemoTrackingToken(rawToken: string): boolean {
+  return DEMO_TRACKING_TOKENS.has(rawToken.trim().toLowerCase());
+}
+
+function buildDemoTrackingPayload(): TrackingPortalPayload {
+  const now = Date.now();
+  const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
+  const daysFromNow = (d: number) => new Date(now + d * 86_400_000).toISOString();
+
+  return {
+    customerName: 'Aarav Mehta (Sample)',
+    business: {
+      name: 'ApexCare Mobile & Laptop Lab',
+      phone: '+91 98450 11223',
+      logoUrl: null,
+      address: '42, 80 Feet Road, Koramangala 4th Block',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560034',
+      latitude: 12.9352,
+      longitude: 77.6245,
+      googleMapsUrl: 'https://maps.google.com/?q=12.9352,77.6245',
+      gstNumber: '29AABCA1234F1Z5',
+      taxRatePercent: 18,
+      upiId: 'apexcare@upi',
+    },
+    job: {
+      repairNumber: 'RP-2026-0002',
+      deviceType: 'Smartphone',
+      deviceName: 'iPhone 15 Pro',
+      brand: 'Apple',
+      model: 'A3102 (256GB)',
+      reportedIssue: 'Cracked OLED display assembly and rapid battery drain after drop',
+      accessoriesReceived: ['Device Only', 'SIM Tray'],
+      status: 'Ready for Pickup',
+      estimatedCost: 18500,
+      finalCost: 18500,
+      expectedCompletionAt: daysFromNow(0).slice(0, 10),
+      createdAt: daysAgo(2),
+    },
+    latestApproval: {
+      id: 'demo-approval-v1',
+      jobId: 'demo-job-rp-2026-0002',
+      estimateVersion: 1,
+      lineItems: [
+        {
+          id: 'demo-item-1',
+          description: 'Original Grade OLED Display Assembly (6.1" ProMotion)',
+          type: 'part',
+          quantity: 1,
+          unitPrice: 13200,
+        },
+        {
+          id: 'demo-item-2',
+          description: 'OEM-Spec Lithium-Ion Battery Replacement',
+          type: 'part',
+          quantity: 1,
+          unitPrice: 2800,
+        },
+        {
+          id: 'demo-item-3',
+          description: 'Precision Seal Restoration & QC Calibration',
+          type: 'labor',
+          quantity: 1,
+          unitPrice: 2500,
+        },
+      ],
+      estimatedAmount: 18500,
+      decision: 'approved',
+      customerNote: 'Please proceed with original grade OLED assembly.',
+      decidedAt: daysAgo(1),
+      createdAt: daysAgo(2),
+    },
+    updates: [
+      {
+        id: 'demo-upd-4',
+        status: 'Ready for Pickup',
+        note: 'Post-repair True Tone, touch responsiveness, charging cycle, and battery health QC passed 100%.',
+        createdAt: daysAgo(0),
+      },
+      {
+        id: 'demo-upd-3',
+        status: 'In Progress',
+        note: 'New OLED panel installed and waterproof perimeter adhesive re-applied.',
+        createdAt: daysAgo(1),
+      },
+      {
+        id: 'demo-upd-2',
+        status: 'Approved',
+        note: 'Customer approved Estimate v1 online via secure tracking link.',
+        createdAt: daysAgo(1),
+      },
+      {
+        id: 'demo-upd-1',
+        status: 'Received',
+        note: 'Device checked in with zero screen PIN/password collected. Intake photos archived safely.',
+        createdAt: daysAgo(2),
+      },
+    ],
+    photos: [],
+    paymentSummary: {
+      totalBillable: 18500,
+      totalPaid: 5000,
+      balanceDue: 13500,
+      paymentStatus: 'Partial',
+      payments: [
+        {
+          id: 'demo-pay-1',
+          amount: 5000,
+          method: 'UPI',
+          status: 'Paid',
+          referenceNote: 'Advance token via UPI',
+          paidAt: daysAgo(1),
+        },
+      ],
+    },
+    warranty: {
+      id: 'demo-warranty-1',
+      durationDays: 180,
+      startDate: daysAgo(0).slice(0, 10),
+      expiryDate: daysFromNow(180).slice(0, 10),
+      coveredComponents: 'OLED display touch/display defects and replacement battery retention',
+      exclusions: 'Liquid ingress, accidental drops, or physical crack damage after pickup',
+      terms: 'Bring this digital receipt ID for priority warranty verification.',
+      status: 'active',
+    },
+    expiresAt: daysFromNow(30),
+  };
+}
+
 interface LightboxPhoto {
   id: string;
   src: string;
@@ -132,6 +267,7 @@ export function TrackingPortalPage() {
 
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<LightboxPhoto | null>(null);
+  const [localReviewSubmitted, setLocalReviewSubmitted] = useState<ShopReview | null>(null);
 
   // Close modals with Escape key
   useEffect(() => {
@@ -145,9 +281,18 @@ export function TrackingPortalPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxPhoto, pendingDecision, submitting]);
 
+  const isDemoMode = isDemoTrackingToken(token);
+
   // Fetch customer-safe data from SECURITY DEFINER RPC in live Supabase mode
   useEffect(() => {
     let active = true;
+    if (isDemoMode) {
+      setLiveError(null);
+      setRpcFallbackMode(false);
+      setLivePayload(buildDemoTrackingPayload());
+      setLoading(false);
+      return undefined;
+    }
     if (!isSupabaseConfigured) {
       setRpcFallbackMode(true);
       setLoading(false);
@@ -174,7 +319,7 @@ export function TrackingPortalPage() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, isDemoMode]);
 
   // Local fallback resolution ONLY when Supabase is unset or Phase 5 RPC is not yet deployed
   const localResolution = useMemo((): {
@@ -402,6 +547,10 @@ export function TrackingPortalPage() {
 
   const handleConfirmDecision = async () => {
     if (!pendingDecision || !latestApproval) return;
+    if (isDemoMode) {
+      setSubmitError('Demo preview only — estimate decisions are disabled on sample repairs.');
+      return;
+    }
     setSubmitError('');
     setSubmitting(true);
 
@@ -500,6 +649,28 @@ export function TrackingPortalPage() {
       </header>
 
       <main className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6 print:hidden">
+        {isDemoMode && (
+          <div
+            role="status"
+            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-2xl border border-[#5FA1CF]/45 bg-[#5FA1CF]/14 px-4 py-3 text-xs text-[#F8FCFF] backdrop-blur-xl"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex items-center rounded-full bg-[#5FA1CF]/25 border border-[#5FA1CF]/45 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5F1F9] shrink-0">
+                Demo Preview
+              </span>
+              <span className="text-[#E5F1F9]/85 leading-snug">
+                Sample read-only repair tracker. Real links are verified privately.
+              </span>
+            </div>
+            <Link
+              to="/shops"
+              className="font-semibold text-[#9AC44B] hover:underline whitespace-nowrap shrink-0"
+            >
+              Find a Repair Shop
+            </Link>
+          </div>
+        )}
+
         {/* Device Summary + Live Stepper inside TiltStage */}
         <TiltStage maxTilt={4}>
           <motion.section
@@ -1005,6 +1176,28 @@ export function TrackingPortalPage() {
               </p>
             )}
           </section>
+        )}
+
+        {/* Verified Customer Review (strictly when Delivered) */}
+        {job.status === 'Delivered' && (
+          <RateRepairCard
+            token={token}
+            shopName={shop.name}
+            existingReview={
+              localReviewSubmitted ?? payload.review ?? readLocalReviews()[token] ?? null
+            }
+            customerDisplayName={payload.customerName}
+            previewBusinessId={
+              localJob ? `shop-koramangala-01` : undefined
+            }
+            previewJobId={localJob?.id}
+            onReviewSubmitted={(review: ShopReview) => {
+              setLivePayload((prev) =>
+                prev ? { ...prev, review } : prev
+              );
+              setLocalReviewSubmitted(review);
+            }}
+          />
         )}
 
         {/* Shop Location & Directions Card */}

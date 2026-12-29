@@ -42,6 +42,14 @@ export type DbBusiness = {
   gst_number?: string | null;
   tax_rate_percent?: number | null;
   is_listed_publicly?: boolean;
+  account_status?: 'active' | 'pending_review' | 'paused' | 'suspended' | 'rejected';
+  plan_tier?: 'free' | 'starter' | 'pro' | 'enterprise';
+  monthly_job_limit?: number | null;
+  subscription_expires_at?: string | null;
+  is_verified?: boolean;
+  is_featured?: boolean;
+  parent_business_id?: string | null;
+  branch_label?: string | null;
   logo_url: string | null;
   currency: 'INR';
   created_at: string;
@@ -102,6 +110,9 @@ export type DbRepairJob = {
   expected_completion_at: string | null;
   completed_at: string | null;
   created_at: string;
+  is_warranty_claim?: boolean;
+  parent_repair_job_id?: string | null;
+  warranty_claim_reason?: string | null;
 };
 
 export type DbJobUpdate = {
@@ -231,6 +242,199 @@ export type DbRepairBooking = {
   created_at: string;
 };
 
+export type DbSparePartCategory =
+  | 'Screen'
+  | 'Battery'
+  | 'Charging Port'
+  | 'SSD/RAM'
+  | 'Motherboard'
+  | 'Body/Hinge'
+  | 'Accessory'
+  | 'Other';
+
+export type DbSparePart = {
+  id: string;
+  business_id: string;
+  sku: string | null;
+  name: string;
+  category: DbSparePartCategory;
+  compatible_brands: string[];
+  stock_qty: number;
+  low_stock_threshold: number;
+  unit_cost: number;
+  selling_price: number;
+  updated_at: string;
+  created_at: string;
+};
+
+export type DbJobPartUsed = {
+  id: string;
+  business_id: string;
+  repair_job_id: string;
+  spare_part_id: string;
+  qty_used: number;
+  unit_price: number;
+  created_at: string;
+};
+
+export type DbShopReview = {
+  id: string;
+  business_id: string;
+  repair_job_id: string;
+  rating: number;
+  feedback: string | null;
+  customer_display_name: string;
+  created_at: string;
+};
+
+export type DbAccountStatus = 'active' | 'pending_review' | 'paused' | 'suspended' | 'rejected';
+export type DbPlanId = 'free' | 'starter' | 'pro' | 'enterprise';
+export type DbSubscriptionPaymentStatus = 'pending' | 'approved' | 'rejected';
+export type DbSupportTicketStatus = 'open' | 'in_progress' | 'resolved';
+
+export type DbPlatformAdmin = {
+  user_id: string;
+  note: string | null;
+  created_at: string;
+};
+
+export type DbPlatformSettings = {
+  id: number;
+  payment_qr_url: string | null;
+  upi_id: string | null;
+  support_phone: string | null;
+  support_whatsapp: string | null;
+  support_email: string | null;
+  payment_instructions: string;
+  updated_at: string;
+};
+
+export type DbSubscriptionPlan = {
+  id: DbPlanId;
+  name: string;
+  price_inr: number;
+  monthly_job_limit: number | null;
+  features: string[];
+  is_active: boolean;
+  sort_order: number;
+  updated_at: string;
+};
+
+export type DbSubscriptionPayment = {
+  id: string;
+  business_id: string;
+  plan_id: DbPlanId;
+  amount_inr: number;
+  utr_reference: string;
+  payment_note: string | null;
+  status: DbSubscriptionPaymentStatus;
+  admin_remark: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  submitted_by: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+};
+
+export type DbSupportTicket = {
+  id: string;
+  business_id: string;
+  user_id: string | null;
+  subject: string;
+  message: string;
+  status: DbSupportTicketStatus;
+  admin_reply: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DbReminderType =
+  | 'warranty_expiring'
+  | 'pickup_followup'
+  | 'battery_check'
+  | 'service_due'
+  | 'payment_followup'
+  | 'custom';
+
+export type DbReminderChannel = 'whatsapp' | 'phone' | 'email' | 'sms' | 'in_app';
+export type DbReminderStatus = 'pending' | 'sent' | 'completed' | 'dismissed';
+export type DbPurchasePaymentStatus = 'unpaid' | 'partial' | 'paid';
+
+export type DbServiceReminder = {
+  id: string;
+  business_id: string;
+  repair_job_id: string | null;
+  customer_id: string | null;
+  reminder_type: DbReminderType;
+  title: string;
+  message: string | null;
+  due_date: string;
+  channel: DbReminderChannel;
+  status: DbReminderStatus;
+  sent_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DbDailyClosing = {
+  id: string;
+  business_id: string;
+  closing_date: string;
+  opening_cash: number;
+  cash_collected: number;
+  upi_collected: number;
+  card_collected: number;
+  bank_transfer_collected: number;
+  other_collected: number;
+  total_expenses: number;
+  expected_closing_cash: number;
+  actual_closing_cash: number;
+  cash_variance: number;
+  notes: string | null;
+  closed_by: string | null;
+  closed_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DbSupplier = {
+  id: string;
+  business_id: string;
+  name: string;
+  contact_person: string | null;
+  phone: string | null;
+  email: string | null;
+  gst_number: string | null;
+  address: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DbSupplierPurchase = {
+  id: string;
+  business_id: string;
+  supplier_id: string;
+  spare_part_id: string | null;
+  invoice_number: string | null;
+  purchase_date: string;
+  item_description: string;
+  quantity: number;
+  unit_cost: number;
+  gst_amount: number;
+  total_amount: number;
+  payment_status: DbPurchasePaymentStatus;
+  amount_paid: number;
+  payment_method: DbPaymentMethod;
+  notes: string | null;
+  recorded_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -253,6 +457,14 @@ export type Database = {
           gst_number?: string | null;
           tax_rate_percent?: number | null;
           is_listed_publicly?: boolean;
+          account_status?: DbAccountStatus;
+          plan_tier?: DbPlanId;
+          monthly_job_limit?: number | null;
+          subscription_expires_at?: string | null;
+          is_verified?: boolean;
+          is_featured?: boolean;
+          parent_business_id?: string | null;
+          branch_label?: string | null;
           logo_url?: string | null;
           currency?: 'INR';
           created_at?: string;
@@ -274,6 +486,14 @@ export type Database = {
           gst_number?: string | null;
           tax_rate_percent?: number | null;
           is_listed_publicly?: boolean;
+          account_status?: DbAccountStatus;
+          plan_tier?: DbPlanId;
+          monthly_job_limit?: number | null;
+          subscription_expires_at?: string | null;
+          is_verified?: boolean;
+          is_featured?: boolean;
+          parent_business_id?: string | null;
+          branch_label?: string | null;
           logo_url?: string | null;
           currency?: 'INR';
           created_at?: string;
@@ -391,6 +611,9 @@ export type Database = {
           expected_completion_at?: string | null;
           completed_at?: string | null;
           created_at?: string;
+          is_warranty_claim?: boolean;
+          parent_repair_job_id?: string | null;
+          warranty_claim_reason?: string | null;
         };
         Update: {
           customer_id?: string;
@@ -410,6 +633,9 @@ export type Database = {
           priority?: DbPriority;
           expected_completion_at?: string | null;
           completed_at?: string | null;
+          is_warranty_claim?: boolean;
+          parent_repair_job_id?: string | null;
+          warranty_claim_reason?: string | null;
         };
         Relationships: [
           {
@@ -741,6 +967,416 @@ export type Database = {
           },
         ];
       };
+      spare_parts: {
+        Row: DbSparePart;
+        Insert: {
+          id?: string;
+          business_id: string;
+          sku?: string | null;
+          name: string;
+          category: DbSparePartCategory;
+          compatible_brands?: string[];
+          stock_qty?: number;
+          low_stock_threshold?: number;
+          unit_cost?: number;
+          selling_price?: number;
+          updated_at?: string;
+          created_at?: string;
+        };
+        Update: {
+          sku?: string | null;
+          name?: string;
+          category?: DbSparePartCategory;
+          compatible_brands?: string[];
+          stock_qty?: number;
+          low_stock_threshold?: number;
+          unit_cost?: number;
+          selling_price?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'spare_parts_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      job_parts_used: {
+        Row: DbJobPartUsed;
+        Insert: {
+          id?: string;
+          business_id: string;
+          repair_job_id: string;
+          spare_part_id: string;
+          qty_used: number;
+          unit_price: number;
+          created_at?: string;
+        };
+        Update: {
+          qty_used?: number;
+          unit_price?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'job_parts_used_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_parts_used_repair_job_id_fkey';
+            columns: ['repair_job_id'];
+            isOneToOne: false;
+            referencedRelation: 'repair_jobs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_parts_used_spare_part_id_fkey';
+            columns: ['spare_part_id'];
+            isOneToOne: false;
+            referencedRelation: 'spare_parts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      shop_reviews: {
+        Row: DbShopReview;
+        Insert: {
+          id?: string;
+          business_id: string;
+          repair_job_id: string;
+          rating: number;
+          feedback?: string | null;
+          customer_display_name: string;
+          created_at?: string;
+        };
+        Update: {
+          rating?: number;
+          feedback?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shop_reviews_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shop_reviews_repair_job_id_fkey';
+            columns: ['repair_job_id'];
+            isOneToOne: true;
+            referencedRelation: 'repair_jobs';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      platform_admins: {
+        Row: DbPlatformAdmin;
+        Insert: {
+          user_id: string;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          note?: string | null;
+        };
+        Relationships: [];
+      };
+      platform_settings: {
+        Row: DbPlatformSettings;
+        Insert: {
+          id?: number;
+          payment_qr_url?: string | null;
+          upi_id?: string | null;
+          support_phone?: string | null;
+          support_whatsapp?: string | null;
+          support_email?: string | null;
+          payment_instructions?: string;
+          updated_at?: string;
+        };
+        Update: {
+          payment_qr_url?: string | null;
+          upi_id?: string | null;
+          support_phone?: string | null;
+          support_whatsapp?: string | null;
+          support_email?: string | null;
+          payment_instructions?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      subscription_plans: {
+        Row: DbSubscriptionPlan;
+        Insert: {
+          id: DbPlanId;
+          name: string;
+          price_inr: number;
+          monthly_job_limit?: number | null;
+          features: string[];
+          is_active?: boolean;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          price_inr?: number;
+          monthly_job_limit?: number | null;
+          features?: string[];
+          is_active?: boolean;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      subscription_payments: {
+        Row: DbSubscriptionPayment;
+        Insert: {
+          id?: string;
+          business_id: string;
+          plan_id: DbPlanId;
+          amount_inr: number;
+          utr_reference: string;
+          payment_note?: string | null;
+          status?: DbSubscriptionPaymentStatus;
+          admin_remark?: string | null;
+          period_start?: string | null;
+          period_end?: string | null;
+          submitted_by?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          status?: DbSubscriptionPaymentStatus;
+          admin_remark?: string | null;
+          period_start?: string | null;
+          period_end?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'subscription_payments_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'subscription_payments_plan_id_fkey';
+            columns: ['plan_id'];
+            isOneToOne: false;
+            referencedRelation: 'subscription_plans';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      support_tickets: {
+        Row: DbSupportTicket;
+        Insert: {
+          id?: string;
+          business_id: string;
+          user_id?: string | null;
+          subject: string;
+          message: string;
+          status?: DbSupportTicketStatus;
+          admin_reply?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: DbSupportTicketStatus;
+          admin_reply?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'support_tickets_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      service_reminders: {
+        Row: DbServiceReminder;
+        Insert: {
+          id?: string;
+          business_id: string;
+          repair_job_id?: string | null;
+          customer_id?: string | null;
+          reminder_type?: DbReminderType;
+          title: string;
+          message?: string | null;
+          due_date?: string;
+          channel?: DbReminderChannel;
+          status?: DbReminderStatus;
+          sent_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          repair_job_id?: string | null;
+          customer_id?: string | null;
+          reminder_type?: DbReminderType;
+          title?: string;
+          message?: string | null;
+          due_date?: string;
+          channel?: DbReminderChannel;
+          status?: DbReminderStatus;
+          sent_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'service_reminders_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      daily_closings: {
+        Row: DbDailyClosing;
+        Insert: {
+          id?: string;
+          business_id: string;
+          closing_date: string;
+          opening_cash?: number;
+          cash_collected?: number;
+          upi_collected?: number;
+          card_collected?: number;
+          bank_transfer_collected?: number;
+          other_collected?: number;
+          total_expenses?: number;
+          expected_closing_cash?: number;
+          actual_closing_cash?: number;
+          cash_variance?: number;
+          notes?: string | null;
+          closed_by?: string | null;
+          closed_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          opening_cash?: number;
+          cash_collected?: number;
+          upi_collected?: number;
+          card_collected?: number;
+          bank_transfer_collected?: number;
+          other_collected?: number;
+          total_expenses?: number;
+          expected_closing_cash?: number;
+          actual_closing_cash?: number;
+          cash_variance?: number;
+          notes?: string | null;
+          closed_by?: string | null;
+          closed_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'daily_closings_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      suppliers: {
+        Row: DbSupplier;
+        Insert: {
+          id?: string;
+          business_id: string;
+          name: string;
+          contact_person?: string | null;
+          phone?: string | null;
+          email?: string | null;
+          gst_number?: string | null;
+          address?: string | null;
+          notes?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          contact_person?: string | null;
+          phone?: string | null;
+          email?: string | null;
+          gst_number?: string | null;
+          address?: string | null;
+          notes?: string | null;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'suppliers_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      supplier_purchases: {
+        Row: DbSupplierPurchase;
+        Insert: {
+          id?: string;
+          business_id: string;
+          supplier_id: string;
+          spare_part_id?: string | null;
+          invoice_number?: string | null;
+          purchase_date?: string;
+          item_description: string;
+          quantity?: number;
+          unit_cost?: number;
+          gst_amount?: number;
+          total_amount?: number;
+          payment_status?: DbPurchasePaymentStatus;
+          amount_paid?: number;
+          payment_method?: DbPaymentMethod;
+          notes?: string | null;
+          recorded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          supplier_id?: string;
+          spare_part_id?: string | null;
+          invoice_number?: string | null;
+          purchase_date?: string;
+          item_description?: string;
+          quantity?: number;
+          unit_cost?: number;
+          gst_amount?: number;
+          total_amount?: number;
+          payment_status?: DbPurchasePaymentStatus;
+          amount_paid?: number;
+          payment_method?: DbPaymentMethod;
+          notes?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'supplier_purchases_business_id_fkey';
+            columns: ['business_id'];
+            isOneToOne: false;
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -874,6 +1510,54 @@ export type Database = {
       convert_booking_to_job: {
         Args: {
           p_booking_id: string;
+        };
+        Returns: Record<string, unknown>;
+      };
+      use_spare_part_on_job: {
+        Args: {
+          p_business_id: string;
+          p_job_id: string;
+          p_part_id: string;
+          p_qty: number;
+        };
+        Returns: Record<string, unknown>;
+      };
+      submit_job_review: {
+        Args: {
+          p_token: string;
+          p_rating: number;
+          p_feedback?: string | null;
+        };
+        Returns: Record<string, unknown>;
+      };
+      is_platform_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      approve_subscription_payment: {
+        Args: {
+          p_payment_id: string;
+          p_days?: number;
+        };
+        Returns: Record<string, unknown>;
+      };
+      reject_subscription_payment: {
+        Args: {
+          p_payment_id: string;
+          p_remark?: string | null;
+        };
+        Returns: Record<string, unknown>;
+      };
+      get_business_monthly_job_count: {
+        Args: {
+          p_business_id: string;
+        };
+        Returns: number;
+      };
+      get_daybook_summary: {
+        Args: {
+          p_business_id: string;
+          p_date?: string;
         };
         Returns: Record<string, unknown>;
       };

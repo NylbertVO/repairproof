@@ -1,10 +1,19 @@
-import { ArrowLeft, Lock, Plus, UserPlus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowLeft, Check, CreditCard, Lock, Plus, ScanBarcode, Sparkles, UserPlus } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AccountStatusBanner } from '../components/billing/AccountStatusBanner';
+import { BarcodeScannerModal } from '../components/intake/BarcodeScannerModal';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Modal } from '../components/ui/Modal';
 import { useAppState } from '../context/AppContext';
-import type { RepairJob, RepairPriority } from '../types';
+import { useAuth } from '../contexts/AuthContext';
+import { fetchBusinessSubscriptionInfo } from '../services/phase11Service';
+import type { BusinessSubscriptionInfo, RepairJob, RepairPriority } from '../types';
+import {
+  countJobsInCurrentMonth,
+  isJobLimitReached,
+  isRestrictedAccountStatus,
+} from '../utils/phase11Helpers';
 
 const COMMON_ACCESSORIES = [
   'Charger / Adapter',
@@ -47,7 +56,29 @@ const REPAIR_FAULT_CHIPS = [
 export function NewJobPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { customers, technicians, business, createJob, addCustomer } = useAppState();
+  const { customers, technicians, business, jobs, createJob, addCustomer } = useAppState();
+  const { activeBusiness } = useAuth();
+
+  const [subInfo, setSubInfo] = useState<BusinessSubscriptionInfo | null>(null);
+  const localMonthCount = useMemo(() => countJobsInCurrentMonth(jobs), [jobs]);
+
+  useEffect(() => {
+    let active = true;
+    fetchBusinessSubscriptionInfo(activeBusiness?.id ?? null, localMonthCount)
+      .then((res) => {
+        if (active) setSubInfo(res.info);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeBusiness?.id, localMonthCount]);
+
+  const limitReached = Boolean(
+    subInfo && isJobLimitReached(subInfo.jobsUsedThisMonth, subInfo.monthlyJobLimit)
+  );
 
   const initialCustomerId = searchParams.get('customer') ?? customers[0]?.id ?? '';
   const defaultDueDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
@@ -71,6 +102,9 @@ export function NewJobPage() {
   const [quickCustOpen, setQuickCustOpen] = useState(false);
   const [quickCust, setQuickCust] = useState({ name: '', phone: '', email: '' });
   const [quickCustError, setQuickCustError] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanConfirmed, setScanConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const toggleAccessory = (item: string) => {
     setAccessories((prev) =>
@@ -110,6 +144,16 @@ export function NewJobPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (subInfo && isRestrictedAccountStatus(subInfo.accountStatus)) {
+      setError('Your shop account is currently restricted. Please check Billing or Support.');
+      return;
+    }
+    if (limitReached) {
+      setError(
+        `Monthly job limit reached (${subInfo?.jobsUsedThisMonth ?? 0}/${subInfo?.monthlyJobLimit ?? 0}). Upgrade your plan to log more repair jobs.`
+      );
+      return;
+    }
     if (!customerId) {
       setError('Please select or add a customer.');
       return;
@@ -123,7 +167,9 @@ export function NewJobPage() {
       setError('Estimated cost must be a valid amount in ₹.');
       return;
     }
+    if (submitting) return;
     setError('');
+    setSubmitting(true);
     try {
       const created = await createJob({
         customerId,
@@ -143,11 +189,21 @@ export function NewJobPage() {
       navigate(`/dashboard/jobs/${created.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create repair job.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const inputCls =
     'w-full px-3.5 py-2.5 bg-[#0E2115] border border-[#E5F1F9]/[0.14] rounded-xl text-sm text-[#F8FCFF] placeholder-[#E5F1F9]/45 focus:ring-2 focus:ring-[#5FA1CF]/35 focus:border-[#5FA1CF] focus:outline-none transition-all';
+
+  if (subInfo && isRestrictedAccountStatus(subInfo.accountStatus)) {
+    return (
+      <DashboardLayout>
+        <AccountStatusBanner status={subInfo.accountStatus} businessName={business.name} />
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
@@ -178,6 +234,33 @@ export function NewJobPage() {
             patterns, or unlock codes. Ask the customer to unlock the device in person during pickup QC if needed.
           </p>
         </div>
+
+        {/* Monthly Job Limit Upgrade Prompt */}
+        {limitReached && subInfo && (
+          <div className="rounded-2xl border border-amber-400/45 bg-amber-500/12 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold text-[#F8FCFF]">
+                  Monthly job limit reached ({subInfo.jobsUsedThisMonth}/{subInfo.monthlyJobLimit})
+                </h3>
+                <p className="text-xs text-[#E5F1F9]/80 leading-relaxed">
+                  Your <span className="uppercase font-semibold text-amber-200">{subInfo.planTier}</span> plan allows{' '}
+                  {subInfo.monthlyJobLimit} repair jobs per month. Upgrade via manual UPI QR payment to unlock higher or unlimited capacity.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/dashboard/billing"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-xs font-bold shadow-[0_0_24px_rgba(154,196,75,0.3)] whitespace-nowrap shrink-0 transition-all"
+            >
+              <CreditCard className="w-4 h-4" />
+              Upgrade Plan
+            </Link>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-6" noValidate>
           {error && (
@@ -313,17 +396,37 @@ export function NewJobPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="job-serial" className="block text-xs font-medium text-[#E5F1F9]/85 mb-1.5">
-                  Serial Number / IMEI
-                </label>
-                <input
-                  id="job-serial"
-                  type="text"
-                  value={serialOrImei}
-                  onChange={(e) => setSerialOrImei(e.target.value)}
-                  placeholder="15-digit IMEI or chassis serial"
-                  className={`${inputCls} font-mono`}
-                />
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label htmlFor="job-serial" className="block text-xs font-medium text-[#E5F1F9]/85">
+                    Serial Number / IMEI
+                  </label>
+                  {scanConfirmed && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9AC44B]">
+                      <Check className="w-3 h-3" /> Scanned
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="job-serial"
+                    type="text"
+                    value={serialOrImei}
+                    onChange={(e) => {
+                      setSerialOrImei(e.target.value);
+                      setScanConfirmed(false);
+                    }}
+                    placeholder="15-digit IMEI or chassis serial"
+                    className={`${inputCls} font-mono flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setScannerOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#5FA1CF]/45 bg-[#5FA1CF]/15 hover:bg-[#5FA1CF]/25 text-xs font-semibold text-[#E5F1F9] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <ScanBarcode className="w-4 h-4 text-[#5FA1CF]" />
+                    <span>Scan Barcode</span>
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -526,9 +629,14 @@ export function NewJobPage() {
             </Link>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-sm font-semibold rounded-xl shadow-[0_0_24px_rgba(154,196,75,0.35)] transition-all cursor-pointer"
+              disabled={limitReached || submitting}
+              className="px-6 py-2.5 bg-[#9AC44B] hover:bg-[#A9D259] disabled:opacity-45 disabled:cursor-not-allowed text-[#0E2115] text-sm font-semibold rounded-xl shadow-[0_0_24px_rgba(154,196,75,0.35)] transition-all cursor-pointer"
             >
-              Create Repair Record
+              {limitReached
+                ? 'Upgrade Plan to Create Job'
+                : submitting
+                  ? 'Creating…'
+                  : 'Create Repair Record'}
             </button>
           </div>
         </form>
@@ -601,6 +709,15 @@ export function NewJobPage() {
           </div>
         </form>
       </Modal>
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={(code) => {
+          setSerialOrImei(code);
+          setScanConfirmed(true);
+        }}
+      />
     </DashboardLayout>
   );
 }

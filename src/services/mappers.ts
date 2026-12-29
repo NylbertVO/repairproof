@@ -147,6 +147,9 @@ export function mapDbRepairJob(
             ? 'expired'
             : 'pending-delivery',
     },
+    isWarrantyClaim: Boolean(row.is_warranty_claim),
+    parentRepairJobId: row.parent_repair_job_id ?? null,
+    warrantyClaimReason: row.warranty_claim_reason ?? null,
   };
 }
 

@@ -61,7 +61,16 @@ export function LampAuthExperience({ initialMode }: { initialMode: AuthMode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
-  const { signIn, signInWithOAuth, signUpOwner, isConfigured, user, loading } = useAuth();
+  const {
+    signIn,
+    signInWithOAuth,
+    signUpOwner,
+    isConfigured,
+    user,
+    loading,
+    isPlatformAdmin,
+    platformAdminLoading,
+  } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [lampOn, setLampOn] = useState(true);
@@ -87,8 +96,8 @@ export function LampAuthExperience({ initialMode }: { initialMode: AuthMode }) {
   const redirectTo =
     (location.state as { from?: string } | null)?.from ?? '/dashboard';
 
-  if (!loading && user && !awaitingConfirmation) {
-    return <Navigate to={redirectTo} replace />;
+  if (!loading && user && !platformAdminLoading && !awaitingConfirmation) {
+    return <Navigate to={isPlatformAdmin ? '/super-admin' : redirectTo} replace />;
   }
 
   const toggleLamp = () => {
@@ -120,7 +129,7 @@ export function LampAuthExperience({ initialMode }: { initialMode: AuthMode }) {
       setError(result.error);
       return;
     }
-    navigate(redirectTo, { replace: true });
+    navigate(result.isPlatformAdmin ? '/super-admin' : redirectTo, { replace: true });
   };
 
   const handleSignup = async (e: FormEvent) => {

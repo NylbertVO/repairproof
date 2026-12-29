@@ -18,9 +18,10 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { StickyWalkthrough } from '../components/landing/StickyWalkthrough';
 import { EvidenceCard } from '../components/ui/EvidenceCard';
+import { useAuth } from '../contexts/AuthContext';
 import {
   AnimatedCounter,
   AuroraBackdrop,
@@ -270,6 +271,12 @@ function HeroShowcase3D() {
 }
 
 export function LandingPage() {
+  const { user, loading, isPlatformAdmin, platformAdminLoading } = useAuth();
+
+  if (!loading && !platformAdminLoading && user) {
+    return <Navigate to={isPlatformAdmin ? '/super-admin' : '/dashboard'} replace />;
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#193924] via-[#0B1B11] to-[#0B1B11] text-[#E5F1F9] overflow-x-clip relative">
       {/* Scroll-driven 3D silicon processor assembly backdrop */}

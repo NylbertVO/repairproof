@@ -34,24 +34,39 @@ export interface CreateWorkspaceInput {
   address?: string;
 }
 
+export interface BusinessMembership {
+  businessId: string;
+  role: UserRole;
+  business: DbBusiness;
+}
+
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
   isConfigured: boolean;
   activeBusiness: DbBusiness | null;
+  memberships: BusinessMembership[];
   role: UserRole | null;
   workspaceLoading: boolean;
+  isPlatformAdmin: boolean;
+  platformAdminLoading: boolean;
   authError: string | null;
-  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signIn: (
+    email: string,
+    password: string
+  ) => Promise<{ error: string | null; isPlatformAdmin: boolean }>;
   signInWithOAuth: (provider: 'google' | 'github') => Promise<{ error: string | null }>;
   signUpOwner: (input: SignUpOwnerInput) => Promise<SignUpOwnerResult>;
   createWorkspace: (input: CreateWorkspaceInput) => Promise<{ error: string | null }>;
+  switchBusiness: (businessId: string) => void;
+  registerLocalBranch: (branch: DbBusiness) => void;
   signOut: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const ACTIVE_BUSINESS_STORAGE_KEY = 'repairproof_active_business_id_v1';
 
 interface JoinedMembershipRow {
   role: UserRole;
@@ -59,20 +74,65 @@ interface JoinedMembershipRow {
   businesses: DbBusiness | null;
 }
 
+function readPreferredBusinessId(): string | null {
+  try {
+    return window.localStorage.getItem(ACTIVE_BUSINESS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function savePreferredBusinessId(businessId: string | null): void {
+  try {
+    if (businessId) window.localStorage.setItem(ACTIVE_BUSINESS_STORAGE_KEY, businessId);
+    else window.localStorage.removeItem(ACTIVE_BUSINESS_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [workspaceLoading, setWorkspaceLoading] = useState<boolean>(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState<boolean>(false);
+  const [platformAdminLoading, setPlatformAdminLoading] = useState<boolean>(isSupabaseConfigured);
   const [activeBusiness, setActiveBusiness] = useState<DbBusiness | null>(null);
+  const [memberships, setMemberships] = useState<BusinessMembership[]>([]);
   const [role, setRole] = useState<UserRole | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const provisioningRef = useRef(false);
 
   const clearWorkspaceState = useCallback(() => {
     setActiveBusiness(null);
+    setMemberships([]);
     setRole(null);
+    setIsPlatformAdmin(false);
+    setPlatformAdminLoading(false);
     setAuthError(null);
+    savePreferredBusinessId(null);
+  }, []);
+
+  const checkPlatformAdminStatus = useCallback(async (currentUser: User | null): Promise<boolean> => {
+    if (!supabase || !currentUser) {
+      setIsPlatformAdmin(false);
+      setPlatformAdminLoading(false);
+      return false;
+    }
+
+    setPlatformAdminLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('is_platform_admin');
+      const verified = !error && Boolean(data);
+      setIsPlatformAdmin(verified);
+      return verified;
+    } catch {
+      setIsPlatformAdmin(false);
+      return false;
+    } finally {
+      setPlatformAdminLoading(false);
+    }
   }, []);
 
   const loadMembership = useCallback(async (currentUser: User | null) => {
@@ -85,25 +145,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
 
     try {
-      const { data, error } = await supabase
+      let queryResult = await supabase
         .from('business_members')
-        .select('role, business_id, businesses (id, name, slug, phone, email, address, logo_url, currency, created_at)')
+        .select(
+          'role, business_id, businesses (id, name, slug, phone, email, address, city, state, pincode, logo_url, currency, parent_business_id, branch_label, created_at)'
+        )
         .eq('user_id', currentUser.id)
-        .order('created_at', { ascending: true })
-        .limit(1);
+        .order('created_at', { ascending: true });
+
+      if (queryResult.error && (queryResult.error.code === '42703' || queryResult.error.code === 'PGRST204')) {
+        queryResult = (await supabase
+          .from('business_members')
+          .select('role, business_id, businesses (id, name, slug, phone, email, address, logo_url, currency, created_at)')
+          .eq('user_id', currentUser.id)
+          .order('created_at', { ascending: true })) as typeof queryResult;
+      }
+
+      const { data, error } = queryResult;
 
       if (error) {
         setAuthError(formatAuthErrorMessage(error.message));
         setActiveBusiness(null);
+        setMemberships([]);
         setRole(null);
         return;
       }
 
-      const row = (data?.[0] as unknown as JoinedMembershipRow | undefined) ?? null;
+      const rows = ((data ?? []) as unknown as JoinedMembershipRow[]).filter(
+        (r) => r?.businesses && (r.role === 'owner' || r.role === 'technician')
+      );
 
-      if (row?.businesses && (row.role === 'owner' || row.role === 'technician')) {
-        setActiveBusiness(row.businesses);
-        setRole(row.role);
+      if (rows.length > 0) {
+        const list: BusinessMembership[] = rows.map((r) => ({
+          businessId: r.business_id,
+          role: r.role,
+          business: r.businesses!,
+        }));
+        setMemberships(list);
+        const preferredId = readPreferredBusinessId();
+        const selected =
+          (preferredId ? list.find((m) => m.businessId === preferredId) : null) ?? list[0];
+        setActiveBusiness(selected.business);
+        setRole(selected.role);
+        savePreferredBusinessId(selected.businessId);
         return;
       }
 
@@ -186,6 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
+      setPlatformAdminLoading(false);
       return;
     }
 
@@ -198,7 +283,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(initialSession);
         setUser(initialSession?.user ?? null);
         if (initialSession?.user) {
-          await loadMembership(initialSession.user);
+          await Promise.all([
+            loadMembership(initialSession.user),
+            checkPlatformAdminStatus(initialSession.user),
+          ]);
+        } else {
+          setIsPlatformAdmin(false);
+          setPlatformAdminLoading(false);
         }
       })
       .finally(() => {
@@ -213,6 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
         void loadMembership(nextSession.user);
+        void checkPlatformAdminStatus(nextSession.user);
       } else {
         clearWorkspaceState();
       }
@@ -223,16 +315,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [loadMembership, clearWorkspaceState]);
+  }, [loadMembership, checkPlatformAdminStatus, clearWorkspaceState]);
 
   const signIn = async (
     email: string,
     password: string
-  ): Promise<{ error: string | null }> => {
+  ): Promise<{ error: string | null; isPlatformAdmin: boolean }> => {
     if (!supabase) {
       return {
         error:
           'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.',
+        isPlatformAdmin: false,
       };
     }
 
@@ -243,15 +336,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (error) {
-      return { error: formatAuthErrorMessage(error.message) };
+      return { error: formatAuthErrorMessage(error.message), isPlatformAdmin: false };
     }
 
     setSession(data.session);
     setUser(data.user);
+    let adminFlag = false;
     if (data.user) {
-      await loadMembership(data.user);
+      const [, checkedAdmin] = await Promise.all([
+        loadMembership(data.user),
+        checkPlatformAdminStatus(data.user),
+      ]);
+      adminFlag = checkedAdmin;
     }
-    return { error: null };
+    return { error: null, isPlatformAdmin: adminFlag };
   };
 
   const signInWithOAuth = async (
@@ -386,6 +484,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearWorkspaceState();
   };
 
+  const switchBusiness = useCallback(
+    (businessId: string) => {
+      const target = memberships.find((m) => m.businessId === businessId);
+      if (!target) return;
+      setActiveBusiness(target.business);
+      setRole(target.role);
+      savePreferredBusinessId(target.businessId);
+    },
+    [memberships]
+  );
+
+  const registerLocalBranch = useCallback((branch: DbBusiness) => {
+    setMemberships((prev) => {
+      if (prev.some((m) => m.businessId === branch.id)) return prev;
+      return [...prev, { businessId: branch.id, role: 'owner', business: branch }];
+    });
+  }, []);
+
   const refreshWorkspace = async () => {
     await loadMembership(user);
   };
@@ -398,13 +514,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isConfigured: isSupabaseConfigured,
         activeBusiness,
+        memberships,
         role,
         workspaceLoading,
+        isPlatformAdmin,
+        platformAdminLoading,
         authError,
         signIn,
         signInWithOAuth,
         signUpOwner,
         createWorkspace,
+        switchBusiness,
+        registerLocalBranch,
         signOut,
         refreshWorkspace,
       }}

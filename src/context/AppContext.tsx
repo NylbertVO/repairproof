@@ -90,6 +90,10 @@ export interface CreateJobInput {
   priority: RepairPriority;
   estimatedCost: number;
   expectedCompletionDate: string;
+  isWarrantyClaim?: boolean;
+  parentRepairJobId?: string | null;
+  warrantyClaimReason?: string | null;
+  initialAuditNote?: string;
 }
 
 export interface CreateCustomerInput {
@@ -375,7 +379,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           id: `upd-${Date.now()}`,
           jobId: id,
           status: 'Received',
-          note: `Job created at intake counter (${input.priority} priority).`,
+          note:
+            input.initialAuditNote?.trim() ||
+            `Job created at intake counter (${input.priority} priority).`,
           updatedBy: activeActorName,
           timestamp: now,
           visibleToCustomer: true,
@@ -393,6 +399,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         exclusions: state.business.warrantyTerms,
         status: 'pending-delivery',
       },
+      isWarrantyClaim: Boolean(input.isWarrantyClaim),
+      parentRepairJobId: input.parentRepairJobId ?? null,
+      warrantyClaimReason: input.warrantyClaimReason ?? null,
     };
 
     setState((prev) => ({ ...prev, jobs: [newJob, ...prev.jobs] }));

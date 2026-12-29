@@ -1,15 +1,19 @@
 import {
   ArrowLeft,
+  BellRing,
   Check,
   Copy,
   ExternalLink,
   IndianRupee,
   Printer,
+  QrCode,
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { EvidenceTab } from '../components/evidence/EvidenceTab';
+import { PartsUsedCard } from '../components/job/PartsUsedCard';
+import { QrStickerModal } from '../components/job/QrStickerModal';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { PrintableReceipt } from '../components/receipt/PrintableReceipt';
 import { EstimateSharingTab } from '../components/tracking/EstimateSharingTab';
@@ -17,9 +21,13 @@ import { PriorityLabel } from '../components/ui/PriorityLabel';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppState } from '../context/AppContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { Modal } from '../components/ui/Modal';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { createServiceReminder } from '../services/phase10Service';
 import { recordDbPayment, upsertDbWarranty } from '../services/phase6Service';
+import { buildHealthCheckupDraft } from '../utils/phase10Helpers';
 import {
   ALL_REPAIR_STATUSES,
   type PaymentMethod,
@@ -31,6 +39,10 @@ import {
   computeWarrantyExpiryDate,
   deriveWarrantyState,
 } from '../utils/phase6Helpers';
+import {
+  buildWarrantyClaimNote,
+  isWarrantyActiveForClaim,
+} from '../utils/phase9Helpers';
 import {
   formatDateTime,
   formatINR,
@@ -60,6 +72,7 @@ const INPUT_CLS =
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const {
     business,
     jobs,
@@ -67,17 +80,26 @@ export function JobDetailPage() {
     technicians,
     currentRole,
     dataLoading,
+    createJob,
+    rotateJobTrackingToken,
     updateJobStatus,
     updateJobTechnician,
     updateJobDiagnosis,
     recordPayment,
     updateWarranty,
   } = useAppState();
-  const { activeBusiness } = useAuth();
+  const { activeBusiness, user } = useAuth();
+  const { showToast } = useToast();
 
   const job = jobs.find((j) => j.id === id || j.repairId === id) ?? null;
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrRawToken, setQrRawToken] = useState<string | null>(null);
+  const [creatingClaim, setCreatingClaim] = useState(false);
+  const [remModalOpen, setRemModalOpen] = useState(false);
+  const [remDays, setRemDays] = useState(30);
+  const [remSaving, setRemSaving] = useState(false);
 
   // Overview diagnosis draft
   const [diagnosisDraft, setDiagnosisDraft] = useState(job?.diagnosisNotes ?? '');
@@ -154,7 +176,69 @@ export function JobDetailPage() {
   const customer = customers.find((c) => c.id === job.customerId);
   const assignedTech = technicians.find((t) => t.id === job.technicianId);
   const { billable, paid, balance, status: paymentStatus } = getPaymentBalance(job);
-  const trackingPath = `/track/${job.trackingToken}`;
+  const effectiveToken = qrRawToken ?? job.trackingToken;
+  const trackingPath = `/track/${effectiveToken}`;
+  const fullTrackingUrl = `${window.location.origin}${trackingPath}`;
+  const warrantyEligibleForClaim = isWarrantyActiveForClaim(job.warranty);
+  const hasExistingLiveToken = Boolean(
+    qrRawToken ||
+      (job.trackingTokenRecords &&
+        job.trackingTokenRecords.some((t) => !t.revokedAt && new Date(t.expiresAt) > new Date()))
+  );
+
+  const handleEnsureQrToken = async (): Promise<string | null> => {
+    if (!isSupabaseConfigured || !activeBusiness?.id) {
+      return fullTrackingUrl;
+    }
+    try {
+      const res = await rotateJobTrackingToken(job.id, 30);
+      setQrRawToken(res.rawToken);
+      return `${window.location.origin}/track/${res.rawToken}`;
+    } catch {
+      return fullTrackingUrl;
+    }
+  };
+
+  const handleCreateWarrantyClaim = async () => {
+    if (!warrantyEligibleForClaim || creatingClaim) return;
+    setCreatingClaim(true);
+    try {
+      const claimNote = buildWarrantyClaimNote(job.repairId, 'Under active repair warranty');
+      const newClaimJob = await createJob({
+        customerId: job.customerId,
+        technicianId: job.technicianId,
+        deviceType: job.deviceType,
+        deviceName: job.deviceName,
+        brand: job.brand,
+        model: job.model,
+        serialOrImei: job.serialOrImei,
+        reportedIssue: `Warranty claim follow-up for ${job.repairId} (${job.reportedIssue})`,
+        physicalCondition: 'Received under active warranty claim.',
+        accessoriesReceived: job.accessoriesReceived,
+        priority: 'High',
+        estimatedCost: 0,
+        expectedCompletionDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
+        isWarrantyClaim: true,
+        parentRepairJobId: job.id,
+        warrantyClaimReason: claimNote,
+        initialAuditNote: claimNote,
+      });
+      showToast({
+        variant: 'success',
+        title: `Warranty Claim ${newClaimJob.repairId} created`,
+        description: `Linked to ${job.repairId} at ₹0 estimate.`,
+      });
+      navigate(`/dashboard/jobs/${newClaimJob.id}`);
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Could not create warranty claim',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setCreatingClaim(false);
+    }
+  };
 
   const copyTrackingLink = async () => {
     const fullUrl = `${window.location.origin}${trackingPath}`;
@@ -305,6 +389,12 @@ export function JobDetailPage() {
               </span>
               <StatusBadge status={job.status} />
               <PriorityLabel priority={job.priority} />
+              {job.isWarrantyClaim && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#5FA1CF]/60 bg-[#5FA1CF]/20 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#5FA1CF]">
+                  <ShieldCheck className="w-3 h-3" />
+                  WARRANTY CLAIM
+                </span>
+              )}
             </div>
             <h2 className="font-display text-2xl font-bold text-[#F8FCFF] mt-2">
               {job.deviceName}
@@ -316,6 +406,38 @@ export function JobDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {job.status === 'Delivered' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRemDays(30);
+                  setRemModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#5E8647]/25 hover:bg-[#5E8647]/40 border border-[#9AC44B]/45 text-xs font-semibold text-[#F8FCFF] rounded-xl transition-colors cursor-pointer"
+              >
+                <BellRing className="w-3.5 h-3.5 text-[#9AC44B]" />
+                <span>Schedule Health Checkup</span>
+              </button>
+            )}
+            {warrantyEligibleForClaim && (
+              <button
+                type="button"
+                onClick={() => void handleCreateWarrantyClaim()}
+                disabled={creatingClaim}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#5FA1CF]/18 hover:bg-[#5FA1CF]/28 border border-[#5FA1CF]/50 text-xs font-semibold text-[#E5F1F9] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#5FA1CF]" />
+                <span>{creatingClaim ? 'Creating Claim…' : 'Create Warranty Claim (₹0)'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0E2115] hover:bg-[#1F472D] border border-[#E5F1F9]/[0.14] text-xs font-medium text-[#E5F1F9] rounded-xl transition-colors cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5 text-[#9AC44B]" />
+              <span>Print QR Sticker</span>
+            </button>
             <button
               type="button"
               onClick={copyTrackingLink}
@@ -418,6 +540,8 @@ export function JobDetailPage() {
                   </button>
                 </div>
               </section>
+
+              <PartsUsedCard jobId={job.id} />
             </div>
 
             <div className="lg:col-span-4 space-y-6">
@@ -1014,6 +1138,114 @@ export function JobDetailPage() {
           </div>
         )}
       </div>
+
+      <QrStickerModal
+        open={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        shopName={business.name}
+        repairId={job.repairId}
+        brand={job.brand}
+        model={job.model}
+        deviceName={job.deviceName}
+        intakeDate={job.createdAt}
+        trackingUrl={fullTrackingUrl}
+        hasLiveToken={hasExistingLiveToken}
+        onEnsureTrackingToken={handleEnsureQrToken}
+      />
+
+      <Modal
+        open={remModalOpen}
+        onClose={() => setRemModalOpen(false)}
+        title="Schedule Health Checkup Reminder"
+        description={`Creates a follow-up reminder in Service Reminders for ${customer?.name ?? 'this customer'}.`}
+      >
+        {(() => {
+          const draft = buildHealthCheckupDraft({
+            deviceName: job.deviceName,
+            repairId: job.repairId,
+            customerName: customer?.name ?? 'Customer',
+            businessName: business.name,
+            daysFromNow: remDays,
+          });
+          const handleSchedule = async () => {
+            if (remSaving) return;
+            setRemSaving(true);
+            try {
+              await createServiceReminder({
+                businessId: activeBusiness?.id ?? business.id,
+                userId: user?.id ?? null,
+                repairJobId: job.id,
+                customerId: job.customerId || null,
+                reminderType: draft.reminderType,
+                title: draft.title,
+                message: draft.message,
+                dueDate: draft.dueDate,
+                channel: 'whatsapp',
+                customerName: customer?.name,
+                customerPhone: customer?.phone,
+                repairNumber: job.repairId,
+                deviceName: job.deviceName,
+              });
+              setRemModalOpen(false);
+              showToast({
+                variant: 'success',
+                title: 'Health checkup reminder scheduled',
+                description: `Due ${formatShortDate(draft.dueDate)} — view under Reminders.`,
+              });
+            } catch (err) {
+              showToast({
+                variant: 'error',
+                title: 'Could not schedule reminder',
+                description: err instanceof Error ? err.message : 'Please try again.',
+              });
+            } finally {
+              setRemSaving(false);
+            }
+          };
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {[30, 90, 180].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setRemDays(days)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+                      remDays === days
+                        ? 'bg-[#9AC44B] text-[#0E2115] border-[#9AC44B]'
+                        : 'bg-[#0E2115] text-[#E5F1F9]/75 border-[#E5F1F9]/[0.14]'
+                    }`}
+                  >
+                    In {days} Days
+                  </button>
+                ))}
+              </div>
+              <div className="rounded-xl border border-[#E5F1F9]/[0.12] bg-[#0B1B11]/80 p-3.5 space-y-1.5 text-xs">
+                <p className="font-semibold text-[#F8FCFF]">{draft.title}</p>
+                <p className="font-mono text-[#5FA1CF]">Due date: {formatShortDate(draft.dueDate)}</p>
+                <p className="text-[#E5F1F9]/75 leading-relaxed pt-1">{draft.message}</p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRemModalOpen(false)}
+                  className="px-4 py-2 text-xs text-[#E5F1F9]/80 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={remSaving}
+                  onClick={() => void handleSchedule()}
+                  className="px-5 py-2 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-xs font-bold cursor-pointer disabled:opacity-55"
+                >
+                  {remSaving ? 'Scheduling…' : 'Schedule Reminder'}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </DashboardLayout>
   );
 }

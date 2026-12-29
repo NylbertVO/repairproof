@@ -9,13 +9,21 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { AccountStatusBanner } from '../components/billing/AccountStatusBanner';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Modal } from '../components/ui/Modal';
 import { KpiGridSkeleton, TableSkeleton } from '../components/ui/Skeleton';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppState } from '../context/AppContext';
+import { useAuth } from '../contexts/AuthContext';
+import { fetchBusinessSubscriptionInfo } from '../services/phase11Service';
+import type { BusinessSubscriptionInfo } from '../types';
+import {
+  countJobsInCurrentMonth,
+  isRestrictedAccountStatus,
+} from '../utils/phase11Helpers';
 import {
   computeDashboardKPIs,
   computeTechnicianWorkloads,
@@ -25,6 +33,7 @@ import {
 
 export function DashboardPage() {
   const {
+    business,
     jobs,
     customers,
     technicians,
@@ -35,6 +44,24 @@ export function DashboardPage() {
     addCustomer,
     addTechnician,
   } = useAppState();
+  const { activeBusiness } = useAuth();
+
+  const [subInfo, setSubInfo] = useState<BusinessSubscriptionInfo | null>(null);
+  const localMonthCount = useMemo(() => countJobsInCurrentMonth(jobs), [jobs]);
+
+  useEffect(() => {
+    let active = true;
+    fetchBusinessSubscriptionInfo(activeBusiness?.id ?? null, localMonthCount)
+      .then((res) => {
+        if (active) setSubInfo(res.info);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeBusiness?.id, localMonthCount]);
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [techModalOpen, setTechModalOpen] = useState(false);
@@ -103,6 +130,14 @@ export function DashboardPage() {
 
   const inputCls =
     'w-full px-3.5 py-2 bg-[#0E2115] border border-[#E5F1F9]/[0.14] rounded-xl text-sm text-[#F8FCFF] placeholder-[#E5F1F9]/45 focus:ring-2 focus:ring-[#5FA1CF]/35 focus:border-[#5FA1CF] focus:outline-none transition-all';
+
+  if (subInfo && isRestrictedAccountStatus(subInfo.accountStatus)) {
+    return (
+      <DashboardLayout>
+        <AccountStatusBanner status={subInfo.accountStatus} businessName={business.name} />
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
