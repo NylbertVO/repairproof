@@ -1,0 +1,423 @@
+import type { Session, User } from '@supabase/supabase-js';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { DbBusiness } from '../types/database';
+import type { UserRole } from '../types';
+import { formatAuthErrorMessage } from '../utils/authHelpers';
+
+export interface SignUpOwnerInput {
+  fullName: string;
+  businessName: string;
+  phone: string;
+  email: string;
+  password: string;
+  address?: string;
+}
+
+export interface SignUpOwnerResult {
+  error: string | null;
+  requiresEmailConfirmation: boolean;
+}
+
+export interface CreateWorkspaceInput {
+  businessName: string;
+  phone: string;
+  email: string;
+  address?: string;
+}
+
+interface AuthContextValue {
+  session: Session | null;
+  user: User | null;
+  loading: boolean;
+  isConfigured: boolean;
+  activeBusiness: DbBusiness | null;
+  role: UserRole | null;
+  workspaceLoading: boolean;
+  authError: string | null;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signInWithOAuth: (provider: 'google' | 'github') => Promise<{ error: string | null }>;
+  signUpOwner: (input: SignUpOwnerInput) => Promise<SignUpOwnerResult>;
+  createWorkspace: (input: CreateWorkspaceInput) => Promise<{ error: string | null }>;
+  signOut: () => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+interface JoinedMembershipRow {
+  role: UserRole;
+  business_id: string;
+  businesses: DbBusiness | null;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [workspaceLoading, setWorkspaceLoading] = useState<boolean>(false);
+  const [activeBusiness, setActiveBusiness] = useState<DbBusiness | null>(null);
+  const [role, setRole] = useState<UserRole | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const provisioningRef = useRef(false);
+
+  const clearWorkspaceState = useCallback(() => {
+    setActiveBusiness(null);
+    setRole(null);
+    setAuthError(null);
+  }, []);
+
+  const loadMembership = useCallback(async (currentUser: User | null) => {
+    if (!supabase || !currentUser) {
+      clearWorkspaceState();
+      return;
+    }
+
+    setWorkspaceLoading(true);
+    setAuthError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from('business_members')
+        .select('role, business_id, businesses (id, name, slug, phone, email, address, logo_url, currency, created_at)')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: true })
+        .limit(1);
+
+      if (error) {
+        setAuthError(formatAuthErrorMessage(error.message));
+        setActiveBusiness(null);
+        setRole(null);
+        return;
+      }
+
+      const row = (data?.[0] as unknown as JoinedMembershipRow | undefined) ?? null;
+
+      if (row?.businesses && (row.role === 'owner' || row.role === 'technician')) {
+        setActiveBusiness(row.businesses);
+        setRole(row.role);
+        return;
+      }
+
+      // If no membership exists yet and the user signed up with pending workspace metadata,
+      // finish creating the workspace atomically via the SECURITY DEFINER RPC.
+      // Security note: metadata only carries display fields (name/phone/address);
+      // the RPC enforces auth.uid() and assigns 'owner' strictly server-side.
+      const pendingMeta = currentUser.user_metadata as Record<string, unknown> | undefined;
+      const pendingName =
+        typeof pendingMeta?.pending_business_name === 'string'
+          ? pendingMeta.pending_business_name.trim()
+          : '';
+
+      if (pendingName.length >= 2 && !provisioningRef.current) {
+        provisioningRef.current = true;
+        try {
+          const { data: createdBiz, error: rpcError } = await supabase.rpc(
+            'create_business_workspace',
+            {
+              p_name: pendingName,
+              p_phone:
+                typeof pendingMeta?.pending_business_phone === 'string'
+                  ? pendingMeta.pending_business_phone
+                  : '',
+              p_email: currentUser.email ?? '',
+              p_address:
+                typeof pendingMeta?.pending_business_address === 'string'
+                  ? pendingMeta.pending_business_address
+                  : '',
+            }
+          );
+
+          if (!rpcError && createdBiz) {
+            // Clear pending flag from user metadata after successful creation.
+            await supabase.auth.updateUser({
+              data: {
+                pending_business_name: null,
+                pending_business_phone: null,
+                pending_business_address: null,
+              },
+            });
+
+            // Re-read verified membership from database (never assume role on client).
+            const { data: verified } = await supabase
+              .from('business_members')
+              .select(
+                'role, business_id, businesses (id, name, slug, phone, email, address, logo_url, currency, created_at)'
+              )
+              .eq('user_id', currentUser.id)
+              .order('created_at', { ascending: true })
+              .limit(1);
+
+            const verifiedRow =
+              (verified?.[0] as unknown as JoinedMembershipRow | undefined) ?? null;
+            if (verifiedRow?.businesses) {
+              setActiveBusiness(verifiedRow.businesses);
+              setRole(verifiedRow.role);
+              return;
+            }
+          } else if (rpcError) {
+            setAuthError(formatAuthErrorMessage(rpcError.message));
+          }
+        } finally {
+          provisioningRef.current = false;
+        }
+      }
+
+      setActiveBusiness(null);
+      setRole(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to load workspace membership.';
+      setAuthError(formatAuthErrorMessage(msg));
+      setActiveBusiness(null);
+      setRole(null);
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  }, [clearWorkspaceState]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session: initialSession } }) => {
+        if (!isMounted) return;
+        setSession(initialSession);
+        setUser(initialSession?.user ?? null);
+        if (initialSession?.user) {
+          await loadMembership(initialSession.user);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!isMounted) return;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+      if (nextSession?.user) {
+        void loadMembership(nextSession.user);
+      } else {
+        clearWorkspaceState();
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [loadMembership, clearWorkspaceState]);
+
+  const signIn = async (
+    email: string,
+    password: string
+  ): Promise<{ error: string | null }> => {
+    if (!supabase) {
+      return {
+        error:
+          'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.',
+      };
+    }
+
+    setAuthError(null);
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    if (error) {
+      return { error: formatAuthErrorMessage(error.message) };
+    }
+
+    setSession(data.session);
+    setUser(data.user);
+    if (data.user) {
+      await loadMembership(data.user);
+    }
+    return { error: null };
+  };
+
+  const signInWithOAuth = async (
+    provider: 'google' | 'github'
+  ): Promise<{ error: string | null }> => {
+    if (!supabase) {
+      return {
+        error:
+          'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.',
+      };
+    }
+
+    setAuthError(null);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+      },
+    });
+
+    if (error) {
+      return { error: formatAuthErrorMessage(error.message) };
+    }
+    return { error: null };
+  };
+
+  const signUpOwner = async (
+    input: SignUpOwnerInput
+  ): Promise<SignUpOwnerResult> => {
+    if (!supabase) {
+      return {
+        error:
+          'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.',
+        requiresEmailConfirmation: false,
+      };
+    }
+
+    setAuthError(null);
+
+    // Note: Never pass role or business_id in signup metadata.
+    // The database RPC enforces owner membership server-side strictly for auth.uid().
+    const { data, error } = await supabase.auth.signUp({
+      email: input.email.trim(),
+      password: input.password,
+      options: {
+        data: {
+          full_name: input.fullName.trim(),
+          pending_business_name: input.businessName.trim(),
+          pending_business_phone: input.phone.trim(),
+          pending_business_address: input.address?.trim() ?? '',
+        },
+        emailRedirectTo: `${window.location.origin}/login`,
+      },
+    });
+
+    if (error) {
+      return {
+        error: formatAuthErrorMessage(error.message),
+        requiresEmailConfirmation: false,
+      };
+    }
+
+    // If email confirmation is enabled, Supabase returns no active session yet.
+    // Once the user confirms and signs in, loadMembership completes create_business_workspace().
+    if (!data.session || !data.user) {
+      return {
+        error: null,
+        requiresEmailConfirmation: true,
+      };
+    }
+
+    setSession(data.session);
+    setUser(data.user);
+
+    const { error: rpcError } = await supabase.rpc('create_business_workspace', {
+      p_name: input.businessName.trim(),
+      p_phone: input.phone.trim(),
+      p_email: input.email.trim(),
+      p_address: input.address?.trim() ?? '',
+    });
+
+    if (rpcError) {
+      return {
+        error: formatAuthErrorMessage(rpcError.message),
+        requiresEmailConfirmation: false,
+      };
+    }
+
+    await supabase.auth.updateUser({
+      data: {
+        pending_business_name: null,
+        pending_business_phone: null,
+        pending_business_address: null,
+      },
+    });
+
+    await loadMembership(data.user);
+    return {
+      error: null,
+      requiresEmailConfirmation: false,
+    };
+  };
+
+  const createWorkspace = async (
+    input: CreateWorkspaceInput
+  ): Promise<{ error: string | null }> => {
+    if (!supabase || !user) {
+      return { error: 'Please sign in before creating a workspace.' };
+    }
+
+    const { error } = await supabase.rpc('create_business_workspace', {
+      p_name: input.businessName.trim(),
+      p_phone: input.phone.trim(),
+      p_email: input.email.trim(),
+      p_address: input.address?.trim() ?? '',
+    });
+
+    if (error) {
+      return { error: formatAuthErrorMessage(error.message) };
+    }
+
+    await loadMembership(user);
+    return { error: null };
+  };
+
+  const signOut = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setSession(null);
+    setUser(null);
+    clearWorkspaceState();
+  };
+
+  const refreshWorkspace = async () => {
+    await loadMembership(user);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        user,
+        loading,
+        isConfigured: isSupabaseConfigured,
+        activeBusiness,
+        role,
+        workspaceLoading,
+        authError,
+        signIn,
+        signInWithOAuth,
+        signUpOwner,
+        createWorkspace,
+        signOut,
+        refreshWorkspace,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return ctx;
+}

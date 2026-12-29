@@ -1,0 +1,250 @@
+@import "tailwindcss";
+
+:root {
+  --color-mist: #E5F1F9;
+  --color-mist-bright: #F8FCFF;
+  --color-mist-soft: rgba(229, 241, 249, 0.72);
+  --color-mist-muted: rgba(229, 241, 249, 0.52);
+  --color-lime: #9AC44B;
+  --color-river: #5FA1CF;
+  --color-moss: #5E8647;
+  --color-pine: #193924;
+  --color-pine-deep: #0B1B11;
+  --color-pine-glass: rgba(25, 57, 36, 0.56);
+  --color-pine-glass-strong: rgba(11, 27, 17, 0.78);
+  --color-pine-hairline: rgba(255, 255, 255, 0.15);
+}
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-mist: #E5F1F9;
+  --color-lime: #9AC44B;
+  --color-river: #5FA1CF;
+  --color-moss: #5E8647;
+  --color-pine: #193924;
+  --color-pine-deep: #0B1B11;
+}
+
+@layer base {
+  html {
+    background-color: #0B1B11;
+    color: #E5F1F9;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    color: #E5F1F9;
+    text-wrap: balance;
+  }
+
+  body {
+    background: linear-gradient(180deg, #193924 0%, #0B1B11 42%, #0B1B11 100%);
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #5FA1CF;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature frosted pine glass panel */
+.glass-pine {
+  background: rgba(25, 57, 36, 0.56);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.glass-pine-deep {
+  background: rgba(11, 27, 17, 0.78);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Organic SVG noise / film grain overlay (0.055) */
+.bg-river-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* Subtle architectural grid in Mist Ice masked to fade at edges */
+.bg-fine-grid {
+  background-image:
+    linear-gradient(to right, rgba(229, 241, 249, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(229, 241, 249, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 38%, #000 28%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 38%, #000 28%, transparent 100%);
+}
+
+/* Faint dot-grid texture for inner focal sections */
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(229, 241, 249, 0.35) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 32%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 40%, #000 32%, transparent 100%);
+}
+
+/* Flowing diagonal Light River ribbon aurora drift */
+@keyframes river-flow-1 {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-14deg) scale(1); }
+  35% { transform: translate3d(4%, 4%, 0) rotate(-11deg) scale(1.05); }
+  70% { transform: translate3d(-4%, 2%, 0) rotate(-16deg) scale(0.97); }
+}
+
+@keyframes river-flow-2 {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-18deg) scale(1); }
+  50% { transform: translate3d(-5%, -4%, 0) rotate(-13deg) scale(1.06); }
+}
+
+@keyframes river-flow-3 {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-10deg) scale(1); }
+  45% { transform: translate3d(4%, -3%, 0) rotate(-14deg) scale(1.05); }
+}
+
+.animate-river-1 {
+  animation: river-flow-1 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-river-2 {
+  animation: river-flow-2 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-river-3 {
+  animation: river-flow-3 30s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Continuous infinite marquee strip */
+@keyframes marquee-scroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.marquee-wrapper:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+.mask-fade-x {
+  mask-image: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%);
+}
+
+/* Tactile light-shimmer sweep on primary CTAs */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%) skewX(-18deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(248, 252, 255, 0.36) 50%,
+    transparent 100%
+  );
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  transform: translateX(120%) skewX(-18deg);
+}
+
+/* Primary Lime Meadow button with dark shadow-pine text and soft glow */
+.btn-lime-glow {
+  background-color: #9AC44B;
+  color: #0B1B11;
+  box-shadow: 0 0 28px rgba(154, 196, 75, 0.35), inset 0 1px 0 rgba(248, 252, 255, 0.38);
+}
+
+.btn-lime-glow:hover {
+  background-color: #A9D259;
+  box-shadow: 0 0 36px rgba(154, 196, 75, 0.52), inset 0 1px 0 rgba(248, 252, 255, 0.45);
+}
+
+/* Refined Light River scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B1B11;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2C543A;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #5E8647;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    color-scheme: light !important;
+  }
+
+  .print-receipt-surface {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    box-shadow: none !important;
+  }
+
+  .print-receipt-surface h1,
+  .print-receipt-surface h2,
+  .print-receipt-surface h3,
+  .print-receipt-surface h4 {
+    color: #0F172A !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
