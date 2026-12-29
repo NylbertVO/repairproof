@@ -14,6 +14,7 @@ import {
   LifeBuoy,
   LogOut,
   PauseCircle,
+  Pencil,
   QrCode,
   RefreshCw,
   Save,
@@ -55,6 +56,10 @@ import type {
   SupportTicketStatus,
 } from '../types';
 import {
+  computeUsagePercent,
+  formatLimitStatusLabel,
+  getLimitStatus,
+  isSubscriptionExpired,
   parseFeaturesText,
   sanitizeSafeHttpOrDataImageUrl,
 } from '../utils/phase11Helpers';
@@ -181,6 +186,7 @@ export function SuperAdminPage() {
   const [bizSearch, setBizSearch] = useState('');
   const [bizStatusFilter, setBizStatusFilter] = useState<'all' | AccountStatus>('all');
   const [expiryDrafts, setExpiryDrafts] = useState<Record<string, string>>({});
+  const [editingBiz, setEditingBiz] = useState<AdminBusinessSummary | null>(null);
 
   const [paymentFilter, setPaymentFilter] = useState<'all' | SubscriptionPaymentStatus>('pending');
   const [rejectModalPayment, setRejectModalPayment] = useState<SubscriptionPayment | null>(null);
@@ -375,6 +381,7 @@ export function SuperAdminPage() {
       setBusinesses((prev) =>
         prev.map((item) => (item.id === biz.id ? { ...item, ...patch } : item))
       );
+      setEditingBiz((prev) => (prev && prev.id === biz.id ? { ...prev, ...patch } : prev));
       showToast({ variant: 'success', title: successMsg, description: biz.name });
     } catch (err) {
       showToast({
@@ -854,177 +861,261 @@ export function SuperAdminPage() {
                 No repair shops match your filter.
               </div>
             ) : (
-              <div className="space-y-4">
-                {filteredBusinesses.map((biz) => {
-                  const busy = busyId === `biz-${biz.id}`;
-                  return (
-                    <div key={biz.id} className={`${CARD_CLS} p-5 space-y-4`}>
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-display text-base font-bold text-[#F8FCFF]">
-                              {biz.name}
-                            </h3>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border uppercase tracking-wide ${statusBadgeCls(
-                                biz.accountStatus
-                              )}`}
-                            >
-                              {biz.accountStatus.replace('_', ' ')}
-                            </span>
-                            {biz.isVerified && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#5FA1CF]/15 border border-[#5FA1CF]/35 text-[11px] font-semibold text-[#5FA1CF]">
-                                <BadgeCheck className="w-3 h-3" /> Verified
+              <div className={`${CARD_CLS} overflow-hidden`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1060px] text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#E5F1F9]/[0.12] bg-[#0B1A10]/60 text-[11px] font-mono uppercase tracking-[0.1em] text-[#E5F1F9]/60">
+                        <th className="px-4 py-3.5 font-medium">Shop &amp; Owner</th>
+                        <th className="px-4 py-3.5 font-medium">Active Plan</th>
+                        <th className="px-4 py-3.5 font-medium">Orders This Month</th>
+                        <th className="px-4 py-3.5 font-medium text-right">All-Time Jobs</th>
+                        <th className="px-4 py-3.5 font-medium">Limit Status</th>
+                        <th className="px-4 py-3.5 font-medium">Expiry Date</th>
+                        <th className="px-4 py-3.5 font-medium">Account Status</th>
+                        <th className="px-4 py-3.5 font-medium text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5F1F9]/[0.1] text-xs">
+                      {filteredBusinesses.map((biz) => {
+                        const busy = busyId === `biz-${biz.id}`;
+                        const matchedPlan = plans.find((p) => p.id === biz.planTier);
+                        const effectivePlanLabel =
+                          matchedPlan?.name ??
+                          biz.planTier.charAt(0).toUpperCase() + biz.planTier.slice(1);
+                        const effectiveLimit =
+                          biz.monthlyJobLimit !== undefined
+                            ? biz.monthlyJobLimit
+                            : matchedPlan?.monthlyJobLimit ?? null;
+                        const monthlyUsed = biz.monthlyJobsUsed ?? 0;
+                        const usagePct = computeUsagePercent(monthlyUsed, effectiveLimit);
+                        const limitStatus = getLimitStatus(monthlyUsed, effectiveLimit);
+                        const expired = isSubscriptionExpired(biz.subscriptionExpiresAt);
+
+                        const planBadgeCls =
+                          biz.planTier === 'enterprise'
+                            ? 'bg-[#9AC44B]/20 text-[#9AC44B] border-[#9AC44B]/45'
+                            : biz.planTier === 'pro'
+                              ? 'bg-[#5FA1CF]/20 text-[#E5F1F9] border-[#5FA1CF]/45'
+                              : biz.planTier === 'starter'
+                                ? 'bg-[#5E8647]/25 text-[#E5F1F9] border-[#5E8647]/50'
+                                : 'bg-[#E5F1F9]/10 text-[#E5F1F9]/80 border-[#E5F1F9]/20';
+
+                        const limitBadgeCls =
+                          limitStatus === 'limit_reached'
+                            ? 'bg-rose-500/18 text-rose-200 border-rose-400/40'
+                            : limitStatus === 'near_limit'
+                              ? 'bg-amber-500/18 text-amber-200 border-amber-400/40'
+                              : 'bg-[#9AC44B]/16 text-[#9AC44B] border-[#9AC44B]/35';
+
+                        return (
+                          <tr
+                            key={biz.id}
+                            className="hover:bg-[#193924]/35 transition-colors align-middle"
+                          >
+                            {/* Shop Name & Owner Email */}
+                            <td className="px-4 py-4">
+                              <div className="space-y-0.5 min-w-[190px]">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-display text-sm font-bold text-[#F8FCFF]">
+                                    {biz.name}
+                                  </span>
+                                  {biz.isVerified && (
+                                    <BadgeCheck
+                                      className="w-3.5 h-3.5 text-[#5FA1CF] shrink-0"
+                                      aria-label="Verified shop"
+                                    />
+                                  )}
+                                  {biz.isFeatured && (
+                                    <Star
+                                      className="w-3.5 h-3.5 text-[#9AC44B] shrink-0"
+                                      aria-label="Featured shop"
+                                    />
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#E5F1F9]/70 truncate max-w-[230px]">
+                                  {biz.email || 'No email'}
+                                </p>
+                                <p className="text-[10px] text-[#E5F1F9]/48">
+                                  {biz.city || 'No city'} · {biz.phone || 'No phone'}
+                                </p>
+                              </div>
+                            </td>
+
+                            {/* Active Plan */}
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${planBadgeCls}`}
+                              >
+                                {effectivePlanLabel}
                               </span>
-                            )}
-                            {biz.isFeatured && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#9AC44B]/18 border border-[#9AC44B]/40 text-[11px] font-semibold text-[#9AC44B]">
-                                <Star className="w-3 h-3" /> Featured
+                            </td>
+
+                            {/* Orders / Jobs This Month */}
+                            <td className="px-4 py-4 min-w-[155px]">
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                                  <span className="font-semibold text-[#F8FCFF]">
+                                    {effectiveLimit === null
+                                      ? `${monthlyUsed} / Unlimited`
+                                      : `${monthlyUsed} / ${effectiveLimit}`}
+                                  </span>
+                                  {effectiveLimit !== null && (
+                                    <span className="text-[#E5F1F9]/55">{usagePct}%</span>
+                                  )}
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-[#193924] overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      effectiveLimit === null
+                                        ? 'bg-[#5FA1CF]/70 w-full'
+                                        : limitStatus === 'limit_reached'
+                                          ? 'bg-rose-400'
+                                          : limitStatus === 'near_limit'
+                                            ? 'bg-amber-400'
+                                            : 'bg-[#9AC44B]'
+                                    }`}
+                                    style={
+                                      effectiveLimit === null
+                                        ? undefined
+                                        : { width: `${usagePct}%` }
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Total All-Time Jobs */}
+                            <td className="px-4 py-4 text-right font-mono text-xs font-semibold text-[#F8FCFF] tabular-nums whitespace-nowrap">
+                              {biz.totalJobsAllTime === null || biz.totalJobsAllTime === undefined
+                                ? monthlyUsed > 0
+                                  ? `${monthlyUsed}+`
+                                  : '—'
+                                : biz.totalJobsAllTime}
+                            </td>
+
+                            {/* Limit Status */}
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wide ${limitBadgeCls}`}
+                              >
+                                {formatLimitStatusLabel(limitStatus)}
                               </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-[#E5F1F9]/68">
-                            {biz.city || 'No city'} · {biz.email || 'No email'} · {biz.phone || 'No phone'} · Joined{' '}
-                            {formatShortDate(biz.createdAt)}
-                          </p>
-                        </div>
+                            </td>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void handleUpdateBusiness(
-                                biz,
-                                { isVerified: !biz.isVerified },
-                                biz.isVerified ? 'Verification removed' : 'Shop verified'
-                              )
-                            }
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
-                              biz.isVerified
-                                ? 'bg-[#5FA1CF]/20 border-[#5FA1CF]/50 text-[#F8FCFF]'
-                                : 'bg-[#0E2115] border-[#E5F1F9]/[0.14] text-[#E5F1F9]/75 hover:border-[#5FA1CF]/45'
-                            }`}
-                          >
-                            <BadgeCheck className="w-3.5 h-3.5" />
-                            {biz.isVerified ? 'Verified' : 'Verify'}
-                          </button>
+                            {/* Expiry Date */}
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              {biz.subscriptionExpiresAt ? (
+                                <div className="space-y-0.5">
+                                  <p
+                                    className={`font-mono text-[11px] tabular-nums ${
+                                      expired ? 'text-rose-300 font-semibold' : 'text-[#E5F1F9]/85'
+                                    }`}
+                                  >
+                                    {formatShortDate(biz.subscriptionExpiresAt)}
+                                  </p>
+                                  {expired && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-[10px] font-bold text-rose-200 uppercase tracking-wide">
+                                      Expired
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-[#E5F1F9]/45">—</span>
+                              )}
+                            </td>
 
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void handleUpdateBusiness(
-                                biz,
-                                { isFeatured: !biz.isFeatured },
-                                biz.isFeatured ? 'Removed from featured' : 'Shop marked featured'
-                              )
-                            }
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
-                              biz.isFeatured
-                                ? 'bg-[#9AC44B]/22 border-[#9AC44B]/50 text-[#F8FCFF]'
-                                : 'bg-[#0E2115] border-[#E5F1F9]/[0.14] text-[#E5F1F9]/75 hover:border-[#9AC44B]/45'
-                            }`}
-                          >
-                            <Star className="w-3.5 h-3.5" />
-                            {biz.isFeatured ? 'Featured' : 'Feature'}
-                          </button>
-                        </div>
-                      </div>
+                            {/* Account Status */}
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wide ${statusBadgeCls(
+                                  biz.accountStatus
+                                )}`}
+                              >
+                                {biz.accountStatus.replace('_', ' ')}
+                              </span>
+                            </td>
 
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-[#E5F1F9]/[0.1]">
-                        {/* Status quick actions */}
-                        <div className="md:col-span-5 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy || biz.accountStatus === 'active'}
-                            onClick={() =>
-                              void handleUpdateBusiness(biz, { accountStatus: 'active' }, 'Shop activated')
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#9AC44B]/18 hover:bg-[#9AC44B]/28 border border-[#9AC44B]/40 text-xs font-semibold text-[#9AC44B] disabled:opacity-40 cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Activate
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy || biz.accountStatus === 'paused'}
-                            onClick={() =>
-                              void handleUpdateBusiness(biz, { accountStatus: 'paused' }, 'Shop paused')
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-semibold text-amber-300 disabled:opacity-40 cursor-pointer"
-                          >
-                            <PauseCircle className="w-3.5 h-3.5" />
-                            Pause
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy || biz.accountStatus === 'suspended'}
-                            onClick={() =>
-                              void handleUpdateBusiness(biz, { accountStatus: 'suspended' }, 'Shop suspended')
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-xs font-semibold text-rose-300 disabled:opacity-40 cursor-pointer"
-                          >
-                            <AlertOctagon className="w-3.5 h-3.5" />
-                            Suspend
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy || biz.accountStatus === 'rejected'}
-                            onClick={() =>
-                              void handleUpdateBusiness(biz, { accountStatus: 'rejected' }, 'Shop rejected')
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0E2115] hover:bg-rose-500/15 border border-rose-400/30 text-xs font-semibold text-rose-200 disabled:opacity-40 cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            Reject
-                          </button>
-                        </div>
-
-                        {/* Plan Override */}
-                        <div className="md:col-span-3">
-                          <label className="sr-only" htmlFor={`plan-${biz.id}`}>
-                            Plan override
-                          </label>
-                          <select
-                            id={`plan-${biz.id}`}
-                            disabled={busy}
-                            value={biz.planTier}
-                            onChange={(e) => void handlePlanOverride(biz, e.target.value as PlanId)}
-                            className="w-full px-3 py-1.5 bg-[#0E2115] border border-[#E5F1F9]/[0.14] rounded-xl text-xs font-semibold text-[#F8FCFF] focus:border-[#5FA1CF] focus:outline-none"
-                          >
-                            <option value="free">Plan: Free</option>
-                            <option value="starter">Plan: Starter</option>
-                            <option value="pro">Plan: Pro</option>
-                            <option value="enterprise">Plan: Enterprise</option>
-                          </select>
-                        </div>
-
-                        {/* Expiry Date */}
-                        <div className="md:col-span-4 flex items-center gap-2">
-                          <input
-                            type="date"
-                            aria-label="Subscription expiry date"
-                            value={expiryDrafts[biz.id] ?? ''}
-                            onChange={(e) =>
-                              setExpiryDrafts((prev) => ({ ...prev, [biz.id]: e.target.value }))
-                            }
-                            className="flex-1 min-w-0 px-3 py-1.5 bg-[#0E2115] border border-[#E5F1F9]/[0.14] rounded-xl text-xs font-mono text-[#F8FCFF] focus:border-[#5FA1CF] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleSaveExpiry(biz)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#5FA1CF]/18 hover:bg-[#5FA1CF]/28 border border-[#5FA1CF]/40 text-xs font-semibold text-[#E5F1F9] whitespace-nowrap cursor-pointer disabled:opacity-50"
-                          >
-                            <Save className="w-3.5 h-3.5" />
-                            Save
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                            {/* Actions: Pause, Activate, Suspend, Reject + optional Edit */}
+                            <td className="px-4 py-4">
+                              <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-[265px]">
+                                <button
+                                  type="button"
+                                  disabled={busy || biz.accountStatus === 'paused'}
+                                  onClick={() =>
+                                    void handleUpdateBusiness(
+                                      biz,
+                                      { accountStatus: 'paused' },
+                                      'Shop paused'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-[11px] font-semibold text-amber-300 disabled:opacity-35 cursor-pointer"
+                                >
+                                  <PauseCircle className="w-3 h-3" />
+                                  Pause
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || biz.accountStatus === 'active'}
+                                  onClick={() =>
+                                    void handleUpdateBusiness(
+                                      biz,
+                                      { accountStatus: 'active' },
+                                      'Shop activated'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#9AC44B]/18 hover:bg-[#9AC44B]/28 border border-[#9AC44B]/40 text-[11px] font-semibold text-[#9AC44B] disabled:opacity-35 cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Activate
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || biz.accountStatus === 'suspended'}
+                                  onClick={() =>
+                                    void handleUpdateBusiness(
+                                      biz,
+                                      { accountStatus: 'suspended' },
+                                      'Shop suspended'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-[11px] font-semibold text-rose-300 disabled:opacity-35 cursor-pointer"
+                                >
+                                  <AlertOctagon className="w-3 h-3" />
+                                  Suspend
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || biz.accountStatus === 'rejected'}
+                                  onClick={() =>
+                                    void handleUpdateBusiness(
+                                      biz,
+                                      { accountStatus: 'rejected' },
+                                      'Shop rejected'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0E2115] hover:bg-rose-500/15 border border-rose-400/30 text-[11px] font-semibold text-rose-200 disabled:opacity-35 cursor-pointer"
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                  Reject
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setEditingBiz(biz)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0E2115] hover:bg-[#193924] border border-[#E5F1F9]/[0.18] text-[11px] font-semibold text-[#E5F1F9]/85 cursor-pointer disabled:opacity-40"
+                                >
+                                  <Pencil className="w-3 h-3 text-[#5FA1CF]" />
+                                  Edit
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </section>
@@ -1603,6 +1694,128 @@ export function SuperAdminPage() {
             </button>
           </div>
         </div>
+      </Modal>
+      {/* Optional Edit Business Modal (Plan Override, Expiry Date, Verify, Feature) */}
+      <Modal
+        open={Boolean(editingBiz)}
+        onClose={() => setEditingBiz(null)}
+        title={editingBiz ? `Edit ${editingBiz.name}` : 'Edit Shop'}
+        description={
+          editingBiz
+            ? `Manual plan override, expiry date, and directory badges for ${editingBiz.email || editingBiz.city || 'this shop'}.`
+            : undefined
+        }
+      >
+        {editingBiz && (
+          <div className="space-y-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-biz-plan"
+                className="block text-xs font-medium text-[#E5F1F9]/85"
+              >
+                Manual Plan Override
+              </label>
+              <select
+                id="edit-biz-plan"
+                disabled={busyId === `biz-${editingBiz.id}`}
+                value={editingBiz.planTier}
+                onChange={(e) =>
+                  void handlePlanOverride(editingBiz, e.target.value as PlanId)
+                }
+                className={INPUT_CLS}
+              >
+                <option value="free">Free</option>
+                <option value="starter">Starter</option>
+                <option value="pro">Pro</option>
+                <option value="enterprise">Enterprise</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-biz-expiry"
+                className="block text-xs font-medium text-[#E5F1F9]/85"
+              >
+                Subscription Expiry Date
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="edit-biz-expiry"
+                  type="date"
+                  value={expiryDrafts[editingBiz.id] ?? ''}
+                  onChange={(e) =>
+                    setExpiryDrafts((prev) => ({
+                      ...prev,
+                      [editingBiz.id]: e.target.value,
+                    }))
+                  }
+                  className={`${INPUT_CLS} font-mono`}
+                />
+                <button
+                  type="button"
+                  disabled={busyId === `biz-${editingBiz.id}`}
+                  onClick={() => void handleSaveExpiry(editingBiz)}
+                  className="inline-flex h-10 items-center gap-1.5 px-4 rounded-xl bg-[#5FA1CF]/20 hover:bg-[#5FA1CF]/30 border border-[#5FA1CF]/45 text-xs font-semibold text-[#F8FCFF] whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                disabled={busyId === `biz-${editingBiz.id}`}
+                onClick={() =>
+                  void handleUpdateBusiness(
+                    editingBiz,
+                    { isVerified: !editingBiz.isVerified },
+                    editingBiz.isVerified ? 'Verification removed' : 'Shop verified'
+                  )
+                }
+                className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
+                  editingBiz.isVerified
+                    ? 'bg-[#5FA1CF]/20 border-[#5FA1CF]/50 text-[#F8FCFF]'
+                    : 'bg-[#0E2115] border-[#E5F1F9]/[0.14] text-[#E5F1F9]/75 hover:border-[#5FA1CF]/45'
+                }`}
+              >
+                <BadgeCheck className="w-4 h-4" />
+                {editingBiz.isVerified ? 'Verified' : 'Verify Shop'}
+              </button>
+
+              <button
+                type="button"
+                disabled={busyId === `biz-${editingBiz.id}`}
+                onClick={() =>
+                  void handleUpdateBusiness(
+                    editingBiz,
+                    { isFeatured: !editingBiz.isFeatured },
+                    editingBiz.isFeatured ? 'Removed from featured' : 'Shop marked featured'
+                  )
+                }
+                className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer disabled:opacity-50 ${
+                  editingBiz.isFeatured
+                    ? 'bg-[#9AC44B]/22 border-[#9AC44B]/50 text-[#F8FCFF]'
+                    : 'bg-[#0E2115] border-[#E5F1F9]/[0.14] text-[#E5F1F9]/75 hover:border-[#9AC44B]/45'
+                }`}
+              >
+                <Star className="w-4 h-4" />
+                {editingBiz.isFeatured ? 'Featured' : 'Mark Featured'}
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-[#E5F1F9]/[0.1]">
+              <button
+                type="button"
+                onClick={() => setEditingBiz(null)}
+                className="px-4 py-2 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-xs font-bold cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );

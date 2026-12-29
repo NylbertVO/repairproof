@@ -9,17 +9,20 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AccountStatusBanner } from '../components/billing/AccountStatusBanner';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAppState } from '../context/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { fetchBusinessSubscriptionInfo } from '../services/phase11Service';
 import {
   deleteSparePart,
   listSpareParts,
   restockSparePart,
   saveSparePart,
 } from '../services/phase9Service';
-import type { SparePart, SparePartCategory } from '../types';
+import type { BusinessSubscriptionInfo, SparePart, SparePartCategory } from '../types';
+import { isRestrictedAccountStatus } from '../utils/phase11Helpers';
 import {
   countLowStockParts,
   filterSpareParts,
@@ -66,6 +69,8 @@ export function InventoryPage() {
   const [parts, setParts] = useState<SparePart[]>([]);
   const [loading, setLoading] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
+  const [subInfo, setSubInfo] = useState<BusinessSubscriptionInfo | null>(null);
+  const isRestricted = Boolean(subInfo && isRestrictedAccountStatus(subInfo.accountStatus));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<SparePartCategory | 'All'>('All');
@@ -100,6 +105,13 @@ export function InventoryPage() {
       }
     };
     void load();
+    fetchBusinessSubscriptionInfo(activeBusiness?.id ?? null)
+      .then((res) => {
+        if (active) setSubInfo(res.info);
+      })
+      .catch(() => {
+        // non-blocking
+      });
     return () => {
       active = false;
     };
@@ -123,11 +135,13 @@ export function InventoryPage() {
   );
 
   const openCreateModal = () => {
+    if (isRestricted) return;
     setForm(EMPTY_FORM);
     setFormOpen(true);
   };
 
   const openEditModal = (part: SparePart) => {
+    if (isRestricted) return;
     setForm({
       id: part.id,
       name: part.name,
@@ -144,7 +158,7 @@ export function InventoryPage() {
 
   const handleSavePart = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner) return;
+    if (!isOwner || isRestricted) return;
     setSaving(true);
     try {
       const res = await saveSparePart(
@@ -187,7 +201,7 @@ export function InventoryPage() {
 
   const handleRestock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || !restockTarget) return;
+    if (!isOwner || isRestricted || !restockTarget) return;
     const qty = Number.parseInt(restockQty, 10);
     setRestocking(true);
     try {
@@ -212,7 +226,7 @@ export function InventoryPage() {
   };
 
   const handleDelete = async (part: SparePart) => {
-    if (!isOwner) return;
+    if (!isOwner || isRestricted) return;
     try {
       await deleteSparePart(activeBusiness?.id ?? null, part.id, isFallback);
       setParts((prev) => prev.filter((p) => p.id !== part.id));
@@ -233,6 +247,14 @@ export function InventoryPage() {
   return (
     <DashboardLayout>
     <div className="space-y-6">
+      {subInfo && isRestricted && (
+        <AccountStatusBanner
+          variant="banner"
+          status={subInfo.accountStatus}
+          businessName={activeBusiness?.name}
+        />
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -254,14 +276,16 @@ export function InventoryPage() {
           <p className="mt-1 text-sm text-[#E5F1F9]/68">
             Track smartphone &amp; laptop components, stock thresholds, and pricing.
             {!isOwner && ' Read-only view for technicians.'}
+            {isRestricted && ' Editing is disabled while shop is paused.'}
           </p>
         </div>
 
         {isOwner && (
           <button
             type="button"
+            disabled={isRestricted}
             onClick={openCreateModal}
-            className={`${BTN_LIME_CLS} inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm`}
+            className={`${BTN_LIME_CLS} inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm disabled:opacity-45 disabled:cursor-not-allowed`}
           >
             <Plus className="h-4 w-4" />
             Add Spare Part
@@ -459,27 +483,30 @@ export function InventoryPage() {
                           <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              disabled={isRestricted}
                               onClick={() => {
                                 setRestockTarget(part);
                                 setRestockQty('5');
                               }}
-                              className="rounded-lg border border-[#9AC44B]/40 bg-[#9AC44B]/12 px-2.5 py-1 text-xs font-semibold text-[#9AC44B] transition hover:bg-[#9AC44B]/22"
+                              className="rounded-lg border border-[#9AC44B]/40 bg-[#9AC44B]/12 px-2.5 py-1 text-xs font-semibold text-[#9AC44B] transition hover:bg-[#9AC44B]/22 disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               + Restock
                             </button>
                             <button
                               type="button"
+                              disabled={isRestricted}
                               onClick={() => openEditModal(part)}
                               aria-label={`Edit ${part.name}`}
-                              className="rounded-lg border border-[#E5F1F9]/15 p-1.5 text-[#E5F1F9]/70 transition hover:border-[#E5F1F9]/35 hover:text-[#E5F1F9]"
+                              className="rounded-lg border border-[#E5F1F9]/15 p-1.5 text-[#E5F1F9]/70 transition hover:border-[#E5F1F9]/35 hover:text-[#E5F1F9] disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              disabled={isRestricted}
                               onClick={() => void handleDelete(part)}
                               aria-label={`Delete ${part.name}`}
-                              className="rounded-lg border border-rose-400/20 p-1.5 text-rose-300/75 transition hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-200"
+                              className="rounded-lg border border-rose-400/20 p-1.5 text-rose-300/75 transition hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>

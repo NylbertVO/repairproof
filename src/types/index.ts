@@ -545,5 +545,7 @@ export interface AdminBusinessSummary {
   isVerified: boolean;
   isFeatured: boolean;
   createdAt: string;
+  monthlyJobsUsed?: number;
+  totalJobsAllTime?: number | null;
 }
 

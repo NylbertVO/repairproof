@@ -11,16 +11,19 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AccountStatusBanner } from '../components/billing/AccountStatusBanner';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAppState } from '../context/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { fetchBusinessSubscriptionInfo } from '../services/phase11Service';
 import {
   convertBookingToJobRpc,
   listBusinessBookings,
   updateBookingStatus,
 } from '../services/phase8Service';
-import type { BookingStatus, RepairBooking } from '../types';
+import type { BookingStatus, BusinessSubscriptionInfo, RepairBooking } from '../types';
+import { isRestrictedAccountStatus } from '../utils/phase11Helpers';
 import { formatBookingReference } from '../utils/phase8Helpers';
 import { formatShortDate } from '../utils/repairLogic';
 
@@ -52,6 +55,8 @@ export function BookingsPage() {
   const [tab, setTab] = useState<'All' | BookingStatus>('All');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [subInfo, setSubInfo] = useState<BusinessSubscriptionInfo | null>(null);
+  const isRestricted = Boolean(subInfo && isRestrictedAccountStatus(subInfo.accountStatus));
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +74,13 @@ export function BookingsPage() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    fetchBusinessSubscriptionInfo(activeBusiness?.id ?? null)
+      .then((res) => {
+        if (!cancelled) setSubInfo(res.info);
+      })
+      .catch(() => {
+        // non-blocking
       });
     return () => {
       cancelled = true;
@@ -96,6 +108,7 @@ export function BookingsPage() {
   }
 
   const handleStatusChange = async (booking: RepairBooking, nextStatus: BookingStatus) => {
+    if (isRestricted) return;
     setBusyId(booking.id);
     setErrorMsg('');
     try {
@@ -120,6 +133,7 @@ export function BookingsPage() {
       navigate(`/dashboard/jobs/${booking.convertedRepairJobId}`);
       return;
     }
+    if (isRestricted) return;
 
     setBusyId(booking.id);
     setErrorMsg('');
@@ -191,6 +205,14 @@ export function BookingsPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6 max-w-5xl">
+        {subInfo && isRestricted && (
+          <AccountStatusBanner
+            variant="banner"
+            status={subInfo.accountStatus}
+            businessName={activeBusiness?.name}
+          />
+        )}
+
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#5FA1CF]">
@@ -335,9 +357,9 @@ export function BookingsPage() {
                     {booking.status === 'Pending' && (
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || isRestricted}
                         onClick={() => void handleStatusChange(booking, 'Confirmed')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5FA1CF]/18 hover:bg-[#5FA1CF]/28 border border-[#5FA1CF]/45 text-xs font-semibold text-[#E5F1F9] disabled:opacity-55 cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5FA1CF]/18 hover:bg-[#5FA1CF]/28 border border-[#5FA1CF]/45 text-xs font-semibold text-[#E5F1F9] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#5FA1CF]" />
                         Confirm Slot
@@ -348,18 +370,18 @@ export function BookingsPage() {
                       <>
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || isRestricted}
                           onClick={() => void handleStatusChange(booking, 'Cancelled')}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-400/35 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-medium text-rose-200 disabled:opacity-55 cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-400/35 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-medium text-rose-200 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           Cancel
                         </button>
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || isRestricted}
                           onClick={() => void handleCheckInAndCreateJob(booking)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-xs font-bold text-[#0B1B11] shadow-[0_0_20px_rgba(154,196,75,0.28)] disabled:opacity-55 cursor-pointer transition-all"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-xs font-bold text-[#0B1B11] shadow-[0_0_20px_rgba(154,196,75,0.28)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-all"
                         >
                           <ClipboardCheck className="w-3.5 h-3.5" />
                           {isBusy ? 'Checking In…' : 'Check In & Create Repair Job'}

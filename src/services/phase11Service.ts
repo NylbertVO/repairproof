@@ -577,7 +577,7 @@ export async function adminListBusinesses(): Promise<{
     throw new Error(error.message);
   }
 
-  const businesses: AdminBusinessSummary[] = (data ?? []).map((row) => {
+  const baseBusinesses: AdminBusinessSummary[] = (data ?? []).map((row) => {
     const r = row as Record<string, unknown>;
     return {
       id: String(r.id ?? ''),
@@ -598,6 +598,65 @@ export async function adminListBusinesses(): Promise<{
       createdAt: String(r.created_at ?? new Date().toISOString()),
     };
   });
+
+  if (baseBusinesses.length === 0) {
+    return { businesses: [], isFallback: false };
+  }
+
+  const client = supabase;
+
+  // Fetch authoritative monthly job counts via SECURITY DEFINER RPC (permits is_platform_admin())
+  const monthlyEntries = await Promise.all(
+    baseBusinesses.map(async (biz): Promise<[string, number]> => {
+      try {
+        const { data: countVal, error: countErr } = await client.rpc(
+          'get_business_monthly_job_count',
+          { p_business_id: biz.id }
+        );
+        if (!countErr && typeof countVal === 'number') {
+          return [biz.id, countVal];
+        }
+      } catch {
+        // ignore single-shop RPC failure
+      }
+      return [biz.id, 0];
+    })
+  );
+  const monthlyMap = new Map<string, number>(monthlyEntries);
+
+  // Best-effort single aggregated query for all-time job counts across shops
+  const allTimeMap = new Map<string, number>();
+  let allTimeQuerySucceeded = false;
+  try {
+    const { data: jobRows, error: jobsErr } = await client
+      .from('repair_jobs')
+      .select('business_id');
+    if (!jobsErr && Array.isArray(jobRows)) {
+      allTimeQuerySucceeded = true;
+      for (const jr of jobRows) {
+        const bizId = String((jr as Record<string, unknown>).business_id ?? '');
+        if (bizId) {
+          allTimeMap.set(bizId, (allTimeMap.get(bizId) ?? 0) + 1);
+        }
+      }
+    }
+  } catch {
+    // ignore if RLS blocks direct SELECT on repair_jobs for platform admin
+  }
+
+  const businesses: AdminBusinessSummary[] = baseBusinesses.map((biz) => {
+    const monthlyUsed = monthlyMap.get(biz.id) ?? 0;
+    const rawAllTime = allTimeQuerySucceeded ? allTimeMap.get(biz.id) ?? 0 : null;
+    // Never show an inaccurate lower all-time count when RLS hides another shop's repair_jobs rows
+    const totalJobsAllTime =
+      rawAllTime === null || (rawAllTime === 0 && monthlyUsed > 0) ? null : rawAllTime;
+    return {
+      ...biz,
+      monthlyJobsUsed: monthlyUsed,
+      totalJobsAllTime,
+    };
+  });
+
   return { businesses, isFallback: false };
 }
 

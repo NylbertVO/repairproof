@@ -11,9 +11,9 @@ export function getRestrictionCopy(status: AccountStatus): {
   switch (status) {
     case 'paused':
       return {
-        title: 'Your shop account is currently paused',
+        title: 'Shop Paused — Payment Required',
         description:
-          'Access to new jobs and public Nearby Finder listings is paused due to a pending subscription payment. Complete UPI QR payment to reactivate instantly after verification.',
+          'Your shop is paused due to pending subscription payment. Please complete payment to resume creating jobs.',
       };
     case 'suspended':
       return {
@@ -69,6 +69,34 @@ export function computeUsagePercent(
     return 0;
   }
   return Math.min(100, Math.round((jobsUsedThisMonth / monthlyJobLimit) * 100));
+}
+
+export type UsageLimitStatus = 'ok' | 'near_limit' | 'limit_reached';
+
+export function getLimitStatus(
+  jobsUsedThisMonth: number,
+  monthlyJobLimit: number | null | undefined
+): UsageLimitStatus {
+  if (monthlyJobLimit === null || monthlyJobLimit === undefined) return 'ok';
+  if (monthlyJobLimit <= 0 || jobsUsedThisMonth >= monthlyJobLimit) return 'limit_reached';
+  if (jobsUsedThisMonth / monthlyJobLimit >= 0.8) return 'near_limit';
+  return 'ok';
+}
+
+export function formatLimitStatusLabel(status: UsageLimitStatus): string {
+  if (status === 'limit_reached') return 'Limit Reached';
+  if (status === 'near_limit') return 'Near Limit';
+  return 'OK';
+}
+
+export function isSubscriptionExpired(
+  expiresAt: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!expiresAt) return false;
+  const dt = new Date(expiresAt);
+  if (Number.isNaN(dt.getTime())) return false;
+  return dt.getTime() < now.getTime();
 }
 
 export function formatPlanLimitLabel(monthlyJobLimit: number | null | undefined): string {

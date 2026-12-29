@@ -1,11 +1,14 @@
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   ClipboardList,
   Clock,
+  CreditCard,
   IndianRupee,
   Plus,
   RefreshCw,
+  Sparkles,
   UserPlus,
   Wrench,
 } from 'lucide-react';
@@ -21,7 +24,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { fetchBusinessSubscriptionInfo } from '../services/phase11Service';
 import type { BusinessSubscriptionInfo } from '../types';
 import {
+  computeUsagePercent,
   countJobsInCurrentMonth,
+  getLimitStatus,
   isRestrictedAccountStatus,
 } from '../utils/phase11Helpers';
 import {
@@ -131,17 +136,29 @@ export function DashboardPage() {
   const inputCls =
     'w-full px-3.5 py-2 bg-[#0E2115] border border-[#E5F1F9]/[0.14] rounded-xl text-sm text-[#F8FCFF] placeholder-[#E5F1F9]/45 focus:ring-2 focus:ring-[#5FA1CF]/35 focus:border-[#5FA1CF] focus:outline-none transition-all';
 
-  if (subInfo && isRestrictedAccountStatus(subInfo.accountStatus)) {
-    return (
-      <DashboardLayout>
-        <AccountStatusBanner status={subInfo.accountStatus} businessName={business.name} />
-      </DashboardLayout>
-    );
-  }
+  const isRestricted = Boolean(subInfo && isRestrictedAccountStatus(subInfo.accountStatus));
+  const limitStatus = subInfo
+    ? getLimitStatus(subInfo.jobsUsedThisMonth, subInfo.monthlyJobLimit)
+    : 'ok';
+  const usagePercent = subInfo
+    ? computeUsagePercent(subInfo.jobsUsedThisMonth, subInfo.monthlyJobLimit)
+    : 0;
+  const planDisplayName = subInfo
+    ? subInfo.planTier.charAt(0).toUpperCase() + subInfo.planTier.slice(1)
+    : 'Free';
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
+        {/* Full-width lock banner when paused / suspended / rejected */}
+        {subInfo && isRestricted && (
+          <AccountStatusBanner
+            variant="banner"
+            status={subInfo.accountStatus}
+            businessName={business.name}
+          />
+        )}
+
         {/* Heading + Role Note */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -162,6 +179,121 @@ export function DashboardPage() {
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
+
+        {/* Plan Usage Meter & Automatic Upgrade Prompt */}
+        {subInfo && currentRole === 'owner' && !isRestricted && (
+          <section aria-label="Monthly plan usage" className="space-y-3">
+            {limitStatus === 'limit_reached' && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-rose-400/45 bg-rose-500/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300 shrink-0">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <h3 className="font-display text-sm sm:text-base font-bold text-[#F8FCFF]">
+                      Limit Reached ({subInfo.jobsUsedThisMonth}/{subInfo.monthlyJobLimit})
+                    </h3>
+                    <p className="text-xs text-[#E5F1F9]/85 leading-relaxed">
+                      You have used all {subInfo.monthlyJobLimit} monthly jobs on your{' '}
+                      <span className="font-semibold text-rose-200">{planDisplayName}</span> plan.
+                      Upgrade via UPI QR payment to resume creating new repair jobs.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/dashboard/billing"
+                  className="inline-flex h-10 items-center justify-center gap-2 px-4 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-xs font-bold shadow-[0_0_20px_rgba(154,196,75,0.28)] whitespace-nowrap shrink-0 transition-all"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  Upgrade Plan (Pay via UPI QR)
+                </Link>
+              </div>
+            )}
+
+            {limitStatus === 'near_limit' && (
+              <div
+                role="status"
+                className="rounded-2xl border border-amber-400/45 bg-amber-500/12 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm text-amber-100">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>
+                    You are almost at your {planDisplayName} plan limit. Upgrade to avoid interruption.
+                  </span>
+                </div>
+                <Link
+                  to="/dashboard/billing"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200 hover:text-[#9AC44B] whitespace-nowrap shrink-0"
+                >
+                  <span>Upgrade Plan</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+
+            <div className="bg-[#0E2115]/80 backdrop-blur-xl border border-[#E5F1F9]/[0.14] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-2 flex-1 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#5FA1CF]">
+                      Active Plan: {planDisplayName}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                        limitStatus === 'limit_reached'
+                          ? 'bg-rose-500/18 text-rose-200 border-rose-400/40'
+                          : limitStatus === 'near_limit'
+                            ? 'bg-amber-500/18 text-amber-200 border-amber-400/40'
+                            : 'bg-[#9AC44B]/18 text-[#9AC44B] border-[#9AC44B]/40'
+                      }`}
+                    >
+                      {limitStatus === 'limit_reached'
+                        ? 'Limit Reached'
+                        : limitStatus === 'near_limit'
+                          ? 'Near Limit'
+                          : 'OK'}
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-[#F8FCFF] tabular-nums">
+                    {subInfo.monthlyJobLimit === null
+                      ? `${subInfo.jobsUsedThisMonth} jobs used this month · Unlimited`
+                      : `${subInfo.jobsUsedThisMonth} / ${subInfo.monthlyJobLimit} jobs used this month`}
+                  </span>
+                </div>
+
+                <div className="h-2 w-full rounded-full bg-[#193924] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      subInfo.monthlyJobLimit === null
+                        ? 'bg-[#5FA1CF] w-full opacity-50'
+                        : limitStatus === 'limit_reached'
+                          ? 'bg-rose-400'
+                          : limitStatus === 'near_limit'
+                            ? 'bg-amber-400'
+                            : 'bg-[#9AC44B]'
+                    }`}
+                    style={
+                      subInfo.monthlyJobLimit === null
+                        ? undefined
+                        : { width: `${usagePercent}%` }
+                    }
+                  />
+                </div>
+              </div>
+
+              <Link
+                to="/dashboard/billing"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#5FA1CF]/35 bg-[#5FA1CF]/12 hover:bg-[#5FA1CF]/22 px-3.5 text-xs font-semibold text-[#E5F1F9] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5 text-[#5FA1CF]" />
+                {subInfo.planTier === 'free' ? 'Upgrade Plan' : 'Manage Plan'}
+              </Link>
+            </div>
+          </section>
+        )}
 
         {dataError && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-500/12 border border-rose-400/35 px-4 py-3 text-xs text-rose-200">
@@ -248,16 +380,29 @@ export function DashboardPage() {
 
         {/* Quick Actions */}
         <section aria-label="Quick actions" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Link
-            to="/dashboard/jobs/new"
-            className="flex items-center gap-3 p-4 bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] rounded-2xl shadow-[0_0_24px_rgba(154,196,75,0.35)] transition-all"
-          >
-            <Plus className="w-5 h-5 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">New Repair</p>
-              <p className="text-xs text-[#0E2115]/75 truncate">Log device intake</p>
+          {isRestricted ? (
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-3 p-4 bg-[#193924]/50 border border-amber-400/30 text-[#E5F1F9]/50 rounded-2xl cursor-not-allowed"
+            >
+              <Plus className="w-5 h-5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">New Repair</p>
+                <p className="text-xs truncate">Shop paused</p>
+              </div>
             </div>
-          </Link>
+          ) : (
+            <Link
+              to="/dashboard/jobs/new"
+              className="flex items-center gap-3 p-4 bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] rounded-2xl shadow-[0_0_24px_rgba(154,196,75,0.35)] transition-all"
+            >
+              <Plus className="w-5 h-5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">New Repair</p>
+                <p className="text-xs text-[#0E2115]/75 truncate">Log device intake</p>
+              </div>
+            </Link>
+          )}
 
           <button
             type="button"

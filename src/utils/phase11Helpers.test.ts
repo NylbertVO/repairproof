@@ -5,10 +5,13 @@ import {
   buildWhatsAppSupportUrl,
   computeUsagePercent,
   countJobsInCurrentMonth,
+  formatLimitStatusLabel,
   formatPlanLimitLabel,
+  getLimitStatus,
   getRestrictionCopy,
   isJobLimitReached,
   isRestrictedAccountStatus,
+  isSubscriptionExpired,
   parseFeaturesText,
   sanitizeSafeHttpOrDataImageUrl,
   validateUtrReference,
@@ -22,6 +25,10 @@ describe('phase11Helpers', () => {
     assert.equal(isRestrictedAccountStatus('active'), false);
     assert.equal(isRestrictedAccountStatus('pending_review'), false);
     assert.match(getRestrictionCopy('paused').title, /paused/i);
+    assert.equal(
+      getRestrictionCopy('paused').description,
+      'Your shop is paused due to pending subscription payment. Please complete payment to resume creating jobs.'
+    );
   });
 
   it('counts current month jobs and enforces monthly limits', () => {
@@ -38,6 +45,17 @@ describe('phase11Helpers', () => {
     assert.equal(computeUsagePercent(15, 30), 50);
     assert.equal(computeUsagePercent(45, 30), 100);
     assert.equal(computeUsagePercent(10, null), 0);
+    assert.equal(getLimitStatus(10, 30), 'ok');
+    assert.equal(getLimitStatus(24, 30), 'near_limit');
+    assert.equal(getLimitStatus(30, 30), 'limit_reached');
+    assert.equal(getLimitStatus(42, 30), 'limit_reached');
+    assert.equal(getLimitStatus(500, null), 'ok');
+    assert.equal(formatLimitStatusLabel('ok'), 'OK');
+    assert.equal(formatLimitStatusLabel('near_limit'), 'Near Limit');
+    assert.equal(formatLimitStatusLabel('limit_reached'), 'Limit Reached');
+    assert.equal(isSubscriptionExpired('2026-12-20T00:00:00Z', now), true);
+    assert.equal(isSubscriptionExpired('2027-01-20T00:00:00Z', now), false);
+    assert.equal(isSubscriptionExpired(null, now), false);
     assert.equal(formatPlanLimitLabel(null), 'Unlimited jobs / mo');
     assert.equal(formatPlanLimitLabel(150), '150 jobs / mo');
   });

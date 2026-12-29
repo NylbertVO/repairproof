@@ -94,6 +94,8 @@ export const SEED_ADMIN_BUSINESSES: AdminBusinessSummary[] = [
     isVerified: true,
     isFeatured: true,
     createdAt: '2026-10-12T08:00:00Z',
+    monthlyJobsUsed: 48,
+    totalJobsAllTime: 312,
   },
   {
     id: 'shop-indiranagar-02',
@@ -108,6 +110,8 @@ export const SEED_ADMIN_BUSINESSES: AdminBusinessSummary[] = [
     isVerified: true,
     isFeatured: false,
     createdAt: '2026-11-01T10:30:00Z',
+    monthlyJobsUsed: 129,
+    totalJobsAllTime: 418,
   },
   {
     id: 'shop-andheri-04',
@@ -122,6 +126,8 @@ export const SEED_ADMIN_BUSINESSES: AdminBusinessSummary[] = [
     isVerified: false,
     isFeatured: false,
     createdAt: '2026-12-25T14:15:00Z',
+    monthlyJobsUsed: 30,
+    totalJobsAllTime: 30,
   },
 ];
 

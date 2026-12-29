@@ -105,6 +105,13 @@ export function NewJobPage() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanConfirmed, setScanConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (limitReached) {
+      setUpgradeModalOpen(true);
+    }
+  }, [limitReached]);
 
   const toggleAccessory = (item: string) => {
     setAccessories((prev) =>
@@ -237,17 +244,20 @@ export function NewJobPage() {
 
         {/* Monthly Job Limit Upgrade Prompt */}
         {limitReached && subInfo && (
-          <div className="rounded-2xl border border-amber-400/45 bg-amber-500/12 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-400/45 bg-rose-500/12 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300 shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div className="space-y-1">
                 <h3 className="font-display text-base font-bold text-[#F8FCFF]">
-                  Monthly job limit reached ({subInfo.jobsUsedThisMonth}/{subInfo.monthlyJobLimit})
+                  Limit Reached ({subInfo.jobsUsedThisMonth}/{subInfo.monthlyJobLimit})
                 </h3>
                 <p className="text-xs text-[#E5F1F9]/80 leading-relaxed">
-                  Your <span className="uppercase font-semibold text-amber-200">{subInfo.planTier}</span> plan allows{' '}
+                  Your <span className="uppercase font-semibold text-rose-200">{subInfo.planTier}</span> plan allows{' '}
                   {subInfo.monthlyJobLimit} repair jobs per month. Upgrade via manual UPI QR payment to unlock higher or unlimited capacity.
                 </p>
               </div>
@@ -257,7 +267,7 @@ export function NewJobPage() {
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] text-[#0E2115] text-xs font-bold shadow-[0_0_24px_rgba(154,196,75,0.3)] whitespace-nowrap shrink-0 transition-all"
             >
               <CreditCard className="w-4 h-4" />
-              Upgrade Plan
+              Upgrade Plan (Pay via UPI QR)
             </Link>
           </div>
         )}
@@ -718,6 +728,58 @@ export function NewJobPage() {
           setScanConfirmed(true);
         }}
       />
+
+      {/* Automatic Upgrade Required Modal when Monthly Job Limit is Reached */}
+      {subInfo && limitReached && (
+        <Modal
+          open={upgradeModalOpen}
+          onClose={() => setUpgradeModalOpen(false)}
+          title="Upgrade Required"
+          description="Your shop has reached its monthly repair job allowance."
+        >
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-rose-400/35 bg-rose-500/10 p-4 flex items-center justify-between gap-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-rose-200">
+                  Current Plan
+                </p>
+                <p className="font-display text-lg font-bold text-[#F8FCFF] capitalize mt-0.5">
+                  {subInfo.planTier}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-rose-200">
+                  Monthly Quota
+                </p>
+                <p className="font-mono text-lg font-bold text-rose-300 mt-0.5 tabular-nums">
+                  Limit Reached ({subInfo.jobsUsedThisMonth}/{subInfo.monthlyJobLimit})
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm text-[#E5F1F9]/80 leading-relaxed">
+              Creating new repair jobs is paused until next month or until you upgrade your plan.
+              Complete a quick manual UPI QR payment to unlock more jobs immediately after verification.
+            </p>
+
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-1">
+              <Link
+                to="/dashboard"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E5F1F9]/[0.16] px-4 text-xs font-semibold text-[#E5F1F9]/85 hover:bg-[#193924] transition-colors"
+              >
+                Back to Dashboard
+              </Link>
+              <Link
+                to="/dashboard/billing"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#9AC44B] hover:bg-[#A9D259] px-5 text-xs font-bold text-[#0E2115] shadow-[0_0_24px_rgba(154,196,75,0.3)] transition-all"
+              >
+                <CreditCard className="w-4 h-4" />
+                Upgrade Plan (Pay via UPI QR)
+              </Link>
+            </div>
+          </div>
+        </Modal>
+      )}
     </DashboardLayout>
   );
 }
