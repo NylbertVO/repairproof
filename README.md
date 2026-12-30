@@ -1,6 +1,6 @@
 # RepairProof
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://nylbertvo-repairproof.vercel.app/)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Netlify-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://repairproof-xsm0.netlify.app/)
 [![React](https://img.shields.io/badge/React-Vite-5FA1CF?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Light_River-9AC44B?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
@@ -8,7 +8,7 @@
 
 A **B2B2C multi-tenant SaaS platform** built for smartphone and laptop repair shops. Shop owners choose and subscribe to monthly plans via manual UPI QR payments, run their entire shop floor, and offer live repair tracking to end-customers — while the Platform Owner monitors live usage, approves UTR payments, and controls shop access from a standalone **Super Admin Console**.
 
-- 🌐 **Live App:** [nylbertvo-repairproof.vercel.app](https://nylbertvo-repairproof.vercel.app/)
+- 🌐 **Live App:** [repairproof-xsm0.netlify.app](https://repairproof-xsm0.netlify.app/)
 - 💻 **Repository:** [github.com/NylbertVO/repairproof](https://github.com/NylbertVO/repairproof)
 - 🎨 **Design System:** Light River (`#E5F1F9`, `#9AC44B`, `#5FA1CF`, `#5E8647`, `#193924`)
 
@@ -65,7 +65,7 @@ Editable anytime inside **`/super-admin` → Plans & Pricing**:
 ## 🛠️ Tech Stack
 
 - **Frontend:** React, Vite, TypeScript, Tailwind CSS, Framer Motion
-- **Deployment:** Vercel
+- **Deployment:** Netlify
 - **Backend:** Supabase (Auth, PostgreSQL, Row Level Security, Storage, RPCs)
 - **QR & Scanning:** `qrcode.react` (`QRCodeSVG`) + native `BarcodeDetector` API with graceful camera fallback
 - **Quality Checks:** 56/56 unit tests, TypeScript (`tsc --noEmit`), production build, and Playwright route/responsive checks
